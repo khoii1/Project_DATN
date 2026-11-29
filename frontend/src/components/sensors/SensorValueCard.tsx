@@ -19,6 +19,6 @@ export function SensorValueCard({ type, value, recordedAt, name, alertSeverity }
       </div>
       <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${!hasValue ? "bg-slate-100 text-slate-600" : alertSeverity ? tones[alertSeverity] : "bg-emerald-50 text-emerald-700"}`}>{!hasValue ? "Chưa có dữ liệu" : alertSeverity ? severityLabels[alertSeverity] : "Ổn định"}</span>
     </div>
-    <p className="mt-3 text-xs text-slate-500">{validTime ? `Cập nhật lúc ${new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "medium" }).format(measured)} (UTC+7)` : recordedAt ? "Thời gian đo không hợp lệ" : "Chưa có thời gian đo"}</p>
+    <p className="mt-3 text-xs text-slate-500">{validTime ? `Cập nhật lúc ${new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "medium" }).format(measured)}` : recordedAt ? "Thời gian cập nhật chưa xác định" : "Đang chờ dữ liệu từ cảm biến"}</p>
   </article>;
 }

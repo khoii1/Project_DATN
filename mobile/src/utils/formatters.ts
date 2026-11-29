@@ -293,7 +293,7 @@ export const AppFormatters = {
       lower.includes('không thể kết nối tới máy chủ') ||
       lower.includes('aborted')
     ) {
-      return 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra Wi-Fi hoặc địa chỉ IP máy chủ.';
+      return 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.';
     }
     if (lower.includes('timeout')) {
       return 'Kết nối phản hồi chậm, vui lòng thử lại.';

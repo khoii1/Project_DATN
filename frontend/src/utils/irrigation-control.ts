@@ -6,13 +6,13 @@ export function manualCommandBody(command: DeviceCommandType) {
 
 export function formatFailureReason(reason: string | null | undefined): string {
   if (!reason) return "";
-  if (reason.includes("PUMP_COMMANDS_DISABLED")) return "Chức năng điều khiển máy bơm đang tạm khóa";
-  if (reason.includes("ACK_TIMEOUT")) return "Thiết bị không phản hồi đúng hạn";
-  if (reason.includes("SUPERSEDED_BY_OFF")) return "Đã dừng theo lệnh tắt mới";
-  if (reason.includes("DEVICE_REPORTED_OFF")) return "Thiết bị đang ở trạng thái tắt";
+  if (reason.includes("PUMP_COMMANDS_DISABLED")) return "Chức năng điều khiển máy bơm hiện đang tạm khóa";
+  if (reason.includes("ACK_TIMEOUT")) return "Thiết bị chưa kịp phản hồi";
+  if (reason.includes("SUPERSEDED_BY_OFF")) return "Đã dừng theo lệnh tắt mới hơn";
+  if (reason.includes("DEVICE_REPORTED_OFF")) return "Thiết bị xác nhận đã tắt an toàn";
   if (reason.includes("BACKEND_RESTARTED_NO_REPLAY")) return "Phiên điều khiển trước đã kết thúc";
-  if (reason.includes("BROKER_DISCONNECTED") || reason.includes("BROKER_UNAVAILABLE")) return "Mất kết nối máy chủ tín hiệu";
-  if (reason.includes("DEVICE_OFFLINE")) return "Thiết bị đang ngoại tuyến";
+  if (reason.includes("BROKER_DISCONNECTED") || reason.includes("BROKER_UNAVAILABLE")) return "Kết nối truyền tín hiệu tạm gián đoạn";
+  if (reason.includes("DEVICE_OFFLINE")) return "Thiết bị hiện đang ngoại tuyến";
   return reason;
 }
 
@@ -28,11 +28,11 @@ export function isBenignFailureReason(reason: string | null | undefined): boolea
 export function visibleCommandNotice(actuator: Actuator): string {
   const cmd = actuator.latestCommand;
   if (!cmd) return "";
-  if (cmd.status === "PENDING") return "Đang chờ phản hồi từ thiết bị...";
+  if (cmd.status === "PENDING") return "Đang gửi lệnh và chờ thiết bị xác nhận...";
   if (cmd.status === "FAILED") {
     if (isBenignFailureReason(cmd.failureReason) && actuator.currentState !== "UNKNOWN") return "";
     const detail = formatFailureReason(cmd.failureReason);
-    return detail ? `Thất bại: ${detail}` : "Thất bại";
+    return detail ? `Chưa thực hiện được: ${detail}` : "Không thể thực hiện lệnh điều khiển";
   }
   return "";
 }
@@ -40,14 +40,14 @@ export function visibleCommandNotice(actuator: Actuator): string {
 export function manualCommandFeedback(command: Pick<DeviceCommand, "status" | "command" | "failureReason">) {
   if (command.status === "PENDING") return "Đã gửi lệnh điều khiển, đang chờ thiết bị xác nhận...";
   if (command.status === "FAILED") {
-    if (command.failureReason?.includes("ACK_TIMEOUT")) return "Hết thời gian chờ phản hồi từ thiết bị. Vui lòng kiểm tra kết nối của thiết bị.";
-    if (command.failureReason?.includes("PUMP_COMMANDS_DISABLED")) return "Thiết bị từ chối yêu cầu vì chức năng điều khiển máy bơm đang bị khóa.";
+    if (command.failureReason?.includes("ACK_TIMEOUT")) return "Thiết bị chưa kịp phản hồi. Vui lòng kiểm tra nguồn điện và kết nối mạng của thiết bị.";
+    if (command.failureReason?.includes("PUMP_COMMANDS_DISABLED")) return "Thiết bị từ chối yêu cầu do chức năng điều khiển máy bơm đang tạm khóa.";
     const detail = formatFailureReason(command.failureReason);
-    return `Yêu cầu không thành công${detail ? `: ${detail}` : "."}`;
+    return `Chưa thể thực hiện yêu cầu${detail ? `: ${detail}` : "."}`;
   }
   return command.command === "TURN_ON"
-    ? "Máy bơm đã bật thành công. Nhấn Tắt khi bạn muốn dừng tưới."
-    : "Máy bơm đã tắt thành công.";
+    ? "Đã bật máy bơm thành công. Bạn có thể nhấn Tắt bất cứ lúc nào để dừng tưới."
+    : "Đã tắt máy bơm an toàn.";
 }
 
 export function pumpPresentation(actuator: Actuator) {

@@ -45,14 +45,14 @@ export function LoginPage() {
       <section className="relative hidden overflow-hidden bg-[#103b2d] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
         <div className="absolute -right-32 -top-32 h-[430px] w-[430px] rounded-full border-[80px] border-white/5" />
         <div className="absolute -bottom-44 -left-28 h-[500px] w-[500px] rounded-full border-[90px] border-emerald-300/5" />
-        <div className="relative flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-brand-700"><Leaf className="h-6 w-6" /></span><div><p className="font-bold">Smart Agriculture</p><p className="text-[10px] uppercase tracking-[.22em] text-emerald-200/60">Farm Management</p></div></div>
+        <div className="relative flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-brand-700"><Leaf className="h-6 w-6" /></span><div><p className="font-bold">Smart Agriculture</p><p className="text-[10px] uppercase tracking-[.18em] text-emerald-200/70">Nông nghiệp thông minh</p></div></div>
         <div className="relative max-w-xl py-12">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-emerald-100"><Sprout className="h-3.5 w-3.5" />Nông nghiệp bền vững</span>
           <h1 className="mt-7 text-4xl font-bold leading-tight tracking-tight xl:text-5xl">Hiểu từng thay đổi nhỏ,<br />nuôi dưỡng mùa vụ lớn.</h1>
-          <p className="mt-6 max-w-lg text-base leading-7 text-emerald-50/65">Một không gian quản lý tập trung giúp theo dõi trang trại, môi trường và vận hành thông minh hơn mỗi ngày.</p>
-          <div className="mt-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-7 text-sm"><div><b className="block text-xl">IoT</b><span className="text-xs text-emerald-100/55">Giám sát</span></div><div><b className="block text-xl">Quản lý</b><span className="text-xs text-emerald-100/55">Trang trại</span></div><div><b className="block text-xl">Theo dõi</b><span className="text-xs text-emerald-100/55">Thiết bị</span></div></div>
+          <p className="mt-6 max-w-lg text-base leading-7 text-emerald-50/70">Không gian quản lý tập trung giúp giám sát môi trường canh tác, điều khiển tưới tự động và bảo vệ mùa vụ mỗi ngày.</p>
+          <div className="mt-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-7 text-sm"><div><b className="block text-xl">Thời gian thực</b><span className="text-xs text-emerald-100/60">Giám sát cảm biến</span></div><div><b className="block text-xl">Tự động hóa</b><span className="text-xs text-emerald-100/60">Điều khiển tưới</span></div><div><b className="block text-xl">Cảnh báo sớm</b><span className="text-xs text-emerald-100/60">Bảo vệ mùa vụ</span></div></div>
         </div>
-        <p className="relative text-xs text-emerald-100/40">© 2026 Smart Agriculture · Graduation Project</p>
+        <p className="relative text-xs text-emerald-100/45">© 2026 Smart Agriculture · Hệ thống Nông nghiệp Thông minh</p>
       </section>
 
       <section className="flex min-h-screen items-center justify-center bg-slate-50/60 px-5 py-10 sm:px-10">
@@ -65,7 +65,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
             <div>
               <label htmlFor="email" className="text-sm font-semibold text-slate-700">Email</label>
-              <div className="relative mt-2"><Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-slate-400" /><input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email được cấp của bạn" className={`h-12 w-full rounded-xl border bg-white pl-11 pr-4 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-300 ${errors.email ? "border-red-400" : "border-slate-200 focus:border-brand-500"}`} aria-invalid={Boolean(errors.email)} /></div>
+              <div className="relative mt-2"><Mail className="absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-slate-400" /><input id="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Nhập địa chỉ email của bạn" className={`h-12 w-full rounded-xl border bg-white pl-11 pr-4 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-300 ${errors.email ? "border-red-400" : "border-slate-200 focus:border-brand-500"}`} aria-invalid={Boolean(errors.email)} /></div>
               {errors.email && <p className="mt-1.5 text-xs font-medium text-red-600">{errors.email}</p>}
             </div>
             <div>
@@ -81,7 +81,7 @@ export function LoginPage() {
             <button type="submit" disabled={isSubmitting} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-bold text-white shadow-lg shadow-brand-600/15 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-70">{isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}{isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}</button>
           </form>
           <p className="mt-6 text-center text-sm text-slate-600">Chưa có tài khoản? <button type="button" onClick={() => navigate("/register")} className="font-bold text-brand-700 hover:underline">Đăng ký tài khoản mới</button></p>
-          <div className="mt-7 rounded-xl border border-brand-100 bg-brand-50/70 p-3.5 text-center text-xs leading-5 text-brand-800">Đăng nhập bằng tài khoản được cấp cho môi trường đang sử dụng. Liên hệ quản trị viên nếu cần hỗ trợ.</div>
+          <div className="mt-7 rounded-xl border border-brand-100 bg-brand-50/70 p-3.5 text-center text-xs leading-5 text-brand-800">Sử dụng tài khoản đã đăng ký hoặc được quản trị viên cấp để truy cập hệ thống.</div>
         </div>
       </section>
     </main>

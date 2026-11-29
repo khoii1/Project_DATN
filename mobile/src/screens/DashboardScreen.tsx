@@ -163,7 +163,11 @@ export function DashboardScreen({
       setPumpBusy(true);
       try {
         await smartAgriApi.issueCommand(actuator.id, command);
-        showSuccess(`Đã gửi yêu cầu ${label.toLowerCase()} (${actuator.name})`);
+        showSuccess(
+          command === 'TURN_ON'
+            ? `Đã bật ${actuator.name} thành công.`
+            : `Đã tắt ${actuator.name} an toàn.`,
+        );
         await loadLive(true);
       } catch (e) {
         showError(e);
@@ -178,10 +182,10 @@ export function DashboardScreen({
     }
 
     Alert.alert(
-      `${label}?`,
+      `Xác nhận ${label.toLowerCase()}?`,
       command === 'TURN_ON'
-        ? `${actuator.name} sẽ bắt đầu tưới cho đến khi bạn nhấn Tắt.`
-        : `Dừng ${actuator.name} ngay bây giờ?`,
+        ? `Bạn có muốn bật ${actuator.name} để bắt đầu tưới ngay bây giờ không?`
+        : `Bạn có muốn dừng hoạt động ${actuator.name} ngay bây giờ không?`,
       [
         { text: 'Hủy', style: 'cancel' },
         { text: label, onPress: () => void execute() },
@@ -202,7 +206,7 @@ export function DashboardScreen({
           <View style={{ flex: 1 }}>
             <Text style={styles.heroTitle}>Xin chào, {user?.fullName ?? ''}</Text>
             <Text style={styles.heroSub}>
-              {AppFormatters.roleLabel(user?.role)} · Tự động cập nhật mỗi 5 giây
+              {AppFormatters.roleLabel(user?.role)} · Dữ liệu cập nhật trực tiếp
             </Text>
           </View>
           <View style={styles.livePill}>
@@ -268,23 +272,31 @@ export function DashboardScreen({
         </TouchableOpacity>
       </View>
 
-      <View style={styles.sensorGrid}>
-        {latestSensors.map((s) => (
-          <SensorReadingCard
-            key={s.sensorId}
-            name={s.name}
-            type={s.type}
-            unit={s.unit}
-            value={s.value}
-            recordedAt={s.recordedAt}
-            onPress={() =>
-              onOpenSensorChart
-                ? onOpenSensorChart(s.sensorId)
-                : onNavigateTab(2)
-            }
-          />
-        ))}
-      </View>
+      {latestSensors.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyCardText}>
+            Khu vực này chưa có cảm biến nào được kết nối.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.sensorGrid}>
+          {latestSensors.map((s) => (
+            <SensorReadingCard
+              key={s.sensorId}
+              name={s.name}
+              type={s.type}
+              unit={s.unit}
+              value={s.value}
+              recordedAt={s.recordedAt}
+              onPress={() =>
+                onOpenSensorChart
+                  ? onOpenSensorChart(s.sensorId)
+                  : onNavigateTab(2)
+              }
+            />
+          ))}
+        </View>
+      )}
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Điều khiển tưới nhanh</Text>
@@ -292,6 +304,14 @@ export function DashboardScreen({
           <Text style={styles.sectionLink}>Quản lý tưới →</Text>
         </TouchableOpacity>
       </View>
+
+      {pumps.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyCardText}>
+            Khu vực này chưa lắp đặt máy bơm nào.
+          </Text>
+        </View>
+      ) : null}
 
       {pumps.map((pump) => {
         const rule = ruleForActuator(pump.id);
@@ -483,6 +503,20 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     marginBottom: 8,
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 18,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  emptyCardText: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
   },
   listCard: {
     flexDirection: 'row',

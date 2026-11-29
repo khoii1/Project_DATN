@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -187,14 +188,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         {children}
         {toast && (
           <TouchableOpacity
-            activeOpacity={0.9}
+            activeOpacity={0.92}
             onPress={() => setToast(null)}
             style={[
               styles.toast,
               toast.type === 'error' ? styles.toastError : styles.toastSuccess,
             ]}
           >
+            <Ionicons
+              name={toast.type === 'error' ? 'alert-circle' : 'checkmark-circle'}
+              size={20}
+              color="#FFFFFF"
+              style={{ marginRight: 10 }}
+            />
             <Text style={styles.toastText}>{toast.text}</Text>
+            <Ionicons name="close" size={16} color="rgba(255,255,255,0.8)" style={{ marginLeft: 8 }} />
           </TouchableOpacity>
         )}
       </View>
@@ -215,12 +223,14 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     bottom: 84,
-    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
     paddingVertical: 13,
     borderRadius: 14,
     elevation: 6,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     zIndex: 9999,
@@ -232,8 +242,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#991B1B',
   },
   toastText: {
+    flex: 1,
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
+    lineHeight: 18,
   },
 });

@@ -275,7 +275,7 @@ export function AuthFlowScreen() {
           <Text style={styles.label}>Email tài khoản</Text>
           <TextInput
             style={styles.input}
-            placeholder="tenban@example.com"
+            placeholder="nhapemail@gmail.com"
             keyboardType="email-address"
             autoCapitalize="none"
             value={email}
@@ -369,7 +369,7 @@ export function AuthFlowScreen() {
                 <Text style={styles.otpBannerText}>
                   {emailSent
                     ? `Mã OTP 6 chữ số đã gửi tới hộp thư ${email.trim()} (hiệu lực 5 phút). Vui lòng kiểm tra Hộp thư đến hoặc mục Spam.`
-                    : `Mã xác thực đăng ký (chế độ Local, hiệu lực 5 phút): ${issuedCode}`}
+                    : `Mã xác thực đăng ký (hiệu lực 5 phút): ${issuedCode}`}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -400,7 +400,7 @@ export function AuthFlowScreen() {
               ) : issuedCode ? (
                 <View style={styles.otpBanner}>
                   <Text style={styles.otpBannerText}>
-                    Mã xác thực khôi phục (chế độ Local, hiệu lực 5 phút): {issuedCode}
+                    Mã xác thực khôi phục (hiệu lực 5 phút): {issuedCode}
                   </Text>
                 </View>
               ) : null}
@@ -513,7 +513,7 @@ export function AuthFlowScreen() {
       <KeyboardSafeModal
         visible={serverModal}
         title="Cấu hình địa chỉ Máy chủ"
-        subtitle="Chọn nhanh hoặc nhập địa chỉ IPv4 của máy tính đang chạy Backend cổng 5000."
+        subtitle="Chọn nhanh hoặc nhập đường dẫn máy chủ hệ thống đang hoạt động."
         onClose={() => setServerModal(false)}
       >
         <View style={styles.presetWrap}>

@@ -36,24 +36,24 @@ async function execute(initial: CommandActuator, command: DeviceCommandType, sou
   return serial(initial.id, async () => {
     const actuator = await prisma.actuator.findUnique({ where: { id: initial.id }, include: actuatorInclude });
     if (!actuator) throw new AppError(404, "Không tìm thấy thiết bị chấp hành");
-    if ([actuator.status, actuator.device.status, actuator.device.zone.status, actuator.device.zone.farm.status].some(status => status !== "ACTIVE")) throw new AppError(409, "Thiết bị hoặc tài nguyên chứa thiết bị không hoạt động");
-    if (command === "TURN_ON" && (actuator.device.connectionStatus !== "ONLINE" || !actuator.device.lastSeenAt || Date.now() - actuator.device.lastSeenAt.getTime() > env.devicePresenceTimeoutSeconds * 1000)) throw new AppError(409, "Thiết bị không ONLINE hoặc heartbeat quá hạn");
+    if ([actuator.status, actuator.device.status, actuator.device.zone.status, actuator.device.zone.farm.status].some(status => status !== "ACTIVE")) throw new AppError(409, "Thiết bị hoặc khu vực hiện đang ngừng hoạt động");
+    if (command === "TURN_ON" && (actuator.device.connectionStatus !== "ONLINE" || !actuator.device.lastSeenAt || Date.now() - actuator.device.lastSeenAt.getTime() > env.devicePresenceTimeoutSeconds * 1000)) throw new AppError(409, "Thiết bị hiện đang ngoại tuyến hoặc mất tín hiệu, chưa thể bật máy bơm");
     const real = !options.gateway;
-    if (real && (!env.mqttEnabled || !env.mqttCommandsEnabled)) throw new AppError(503, "Điều khiển MQTT đang bị khóa; không fallback mock");
-    if (real && (actuator.device.deviceCode !== env.mqttCommandDeviceCode || actuator.actuatorCode !== env.mqttCommandActuatorCode || actuator.type !== "PUMP")) throw new AppError(409, "Máy bơm không nằm trong allowlist MQTT");
-    if (real && command === "TURN_ON" && (actuator.currentState === "UNKNOWN" || (actuator.currentState === "OFF" && !mqttStateObserver.isConfirmedOff(actuator.device.deviceCode, actuator.actuatorCode, actuator.lastStateChangedAt)))) throw new AppError(409, "Chưa có báo cáo relay đáng tin cậy; không thể bật máy bơm");
-    if (real && source === "AUTOMATION" && !env.mqttAutomationCommandsEnabled) throw new AppError(409, "Tưới tự động MQTT chưa được bật");
-    if (real && !mqttCommandChannel.transport?.connected()) throw new AppError(503, "MQTT Broker chưa sẵn sàng");
+    if (real && (!env.mqttEnabled || !env.mqttCommandsEnabled)) throw new AppError(503, "Chức năng điều khiển thiết bị từ xa hiện đang tạm khóa");
+    if (real && (actuator.device.deviceCode !== env.mqttCommandDeviceCode || actuator.actuatorCode !== env.mqttCommandActuatorCode || actuator.type !== "PUMP")) throw new AppError(409, "Thiết bị này chưa được cấp phép điều khiển từ xa trên hệ thống");
+    if (real && command === "TURN_ON" && (actuator.currentState === "UNKNOWN" || (actuator.currentState === "OFF" && !mqttStateObserver.isConfirmedOff(actuator.device.deviceCode, actuator.actuatorCode, actuator.lastStateChangedAt)))) throw new AppError(409, "Hệ thống đang đồng bộ trạng thái thiết bị, vui lòng thử lại sau vài giây");
+    if (real && source === "AUTOMATION" && !env.mqttAutomationCommandsEnabled) throw new AppError(409, "Chế độ tưới tự động chưa được kích hoạt trên hệ thống");
+    if (real && !mqttCommandChannel.transport?.connected()) throw new AppError(503, "Kết nối truyền tín hiệu tới thiết bị đang tạm gián đoạn, vui lòng thử lại");
     const runtimeLimit = pumpRuntimeLimit(env.mqttPumpMaxRunSeconds, env.mqttPumpTestMode);
     const maxRunSeconds = options.maxRunSeconds ?? (env.mqttPumpTestMode ? runtimeLimit : undefined);
-    if (command === "TURN_ON" && maxRunSeconds !== undefined && (!Number.isInteger(maxRunSeconds) || maxRunSeconds < 1 || maxRunSeconds > runtimeLimit)) throw new AppError(400, `maxRunSeconds phải từ 1 đến ${runtimeLimit}`);
-    if (command === "TURN_OFF" && options.maxRunSeconds !== undefined) throw new AppError(400, "OFF không nhận maxRunSeconds");
-    if (command === "TURN_ON" && actuator.currentState === "ON") throw new AppError(409, "Máy bơm đã được xác nhận ON");
+    if (command === "TURN_ON" && maxRunSeconds !== undefined && (!Number.isInteger(maxRunSeconds) || maxRunSeconds < 1 || maxRunSeconds > runtimeLimit)) throw new AppError(400, `Thời gian tưới tối đa phải từ 1 đến ${runtimeLimit} giây`);
+    if (command === "TURN_OFF" && options.maxRunSeconds !== undefined) throw new AppError(400, "Lệnh tắt máy bơm không cần thiết lập thời gian chạy");
+    if (command === "TURN_ON" && actuator.currentState === "ON") throw new AppError(409, "Máy bơm hiện đang hoạt động");
     const previous = await deviceCommandRepository.findPending(actuator.id);
-    if (previous && (command === "TURN_ON" || previous.command === "TURN_OFF")) throw new AppError(409, "Máy bơm đang chờ ACK");
+    if (previous && (command === "TURN_ON" || previous.command === "TURN_OFF")) throw new AppError(409, "Máy bơm đang xử lý lệnh trước đó, vui lòng đợi vài giây");
     if (real && command === "TURN_ON") {
       const recent = await prisma.deviceCommand.findFirst({ where: { actuatorId: actuator.id, requestedAt: { gte: new Date(Date.now() - 2000) } } });
-      if (recent) throw new AppError(429, "Chờ ít nhất 2 giây giữa các lệnh ON");
+      if (recent) throw new AppError(429, "Vui lòng đợi vài giây trước khi gửi lệnh tiếp theo");
       if (source === "AUTOMATION") {
         const ruleRow = automationRuleId && "automationRule" in prisma ? await prisma.automationRule.findUnique({ where: { id: automationRuleId } }) : null;
         const overrideWindowStart = new Date(Date.now() - env.automationManualOverrideMinutes * 60_000);

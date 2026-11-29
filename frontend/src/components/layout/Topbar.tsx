@@ -60,7 +60,7 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
           <Menu className="h-5 w-5" />
         </button>
         <div className="min-w-0">
-          <p className="hidden text-xs font-medium text-slate-400 sm:block">Smart Agriculture /</p>
+          <p className="hidden text-xs font-medium text-slate-400 sm:block">Nông nghiệp thông minh /</p>
           <h2 className="truncate text-base font-bold text-slate-900 sm:mt-0.5">{pageTitle}</h2>
         </div>
       </div>
@@ -92,7 +92,7 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
           </button>
           {menuOpen && (
             <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl" role="menu">
-              <button onClick={() => { setMenuOpen(false); navigate("/settings#profile"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50" role="menuitem"><UserRound className="h-4 w-4" />Hồ sơ</button>
+              <button onClick={() => { setMenuOpen(false); navigate("/settings#profile"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50" role="menuitem"><UserRound className="h-4 w-4" />Hồ sơ cá nhân</button>
               <button onClick={() => { setMenuOpen(false); navigate("/settings"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50" role="menuitem"><Settings className="h-4 w-4" />Cài đặt</button>
               <button onClick={() => { setMenuOpen(false); navigate("/settings#security"); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-50" role="menuitem"><KeyRound className="h-4 w-4" />Đổi mật khẩu</button>
               <div className="my-1 border-t border-slate-100" />

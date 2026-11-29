@@ -86,7 +86,8 @@ export const emailService = {
 
   async sendPasswordResetOtpEmail(params: SendPasswordResetOtpParams): Promise<void> {
     if (!env.emailWebhookUrl) {
-      throw new AppError(503, "Máy chủ chưa cấu hình dịch vụ gửi Email (thiếu EMAIL_WEBHOOK_URL)");
+      console.error("[Email Service] Missing EMAIL_WEBHOOK_URL");
+      throw new AppError(503, "Dịch vụ gửi mã xác thực qua Email hiện chưa sẵn sàng. Vui lòng liên hệ quản trị viên.");
     }
 
     const { subject, textBody, htmlBody } = buildOtpEmailTemplate(params);
@@ -113,9 +114,10 @@ export const emailService = {
 
       const rawText = await response.text();
       if (rawText.includes("accounts.google.com") || rawText.includes("ServiceLogin")) {
+        console.error("[Email Service] Google Apps Script access is not set to Anyone");
         throw new AppError(
           502,
-          "Google Apps Script chưa mở quyền truy cập 'Anyone' (Bất kỳ ai). Vui lòng kiểm tra lại cấu hình Deploy.",
+          "Không thể gửi Email xác thực lúc này do lỗi cấu hình dịch vụ thư. Vui lòng liên hệ quản trị viên.",
         );
       }
 
@@ -123,10 +125,12 @@ export const emailService = {
         try {
           const parsed = JSON.parse(rawText) as { status?: string; message?: string };
           if (parsed.status === "unauthorized") {
-            throw new AppError(502, "Mã bí mật EMAIL_WEBHOOK_SECRET không khớp với Google Apps Script");
+            console.error("[Email Service] EMAIL_WEBHOOK_SECRET mismatch");
+            throw new AppError(502, "Không thể xác thực với dịch vụ gửi Email. Vui lòng liên hệ quản trị viên.");
           }
           if (parsed.status === "error") {
-            throw new AppError(502, `Không thể gửi email OTP: ${parsed.message ?? "Lỗi từ dịch vụ gửi mail"}`);
+            console.error("[Email Service] Remote error:", parsed.message);
+            throw new AppError(502, "Không thể gửi mã xác thực tới địa chỉ Email này, vui lòng thử lại sau.");
           }
         } catch (err) {
           if (err instanceof AppError) throw err;
@@ -134,7 +138,8 @@ export const emailService = {
       }
 
       if (!response.ok) {
-        throw new AppError(502, `Dịch vụ gửi Email phản hồi lỗi (HTTP ${response.status})`);
+        console.error(`[Email Service] HTTP ${response.status} from EMAIL_WEBHOOK_URL`);
+        throw new AppError(502, "Dịch vụ gửi Email hiện đang bận, vui lòng thử lại sau ít giây.");
       }
     } catch (error) {
       if (error instanceof AppError) throw error;

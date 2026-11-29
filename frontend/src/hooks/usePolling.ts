@@ -27,7 +27,7 @@ export function usePolling<T>(request: (signal: AbortSignal) => Promise<T>, { on
       intervalMs,
       isVisible: () => !document.hidden,
       onSuccess: (value) => { successRef.current(value); setState(current => ({ ...current, error: "" })); },
-      onError: (reason) => setState(current => ({ ...current, error: getApiErrorMessage(reason, "Không thể cập nhật dữ liệu. Đang giữ dữ liệu đã nhận và sẽ tự thử lại.") })),
+      onError: (reason) => setState(current => ({ ...current, error: getApiErrorMessage(reason, "Kết nối tạm gián đoạn. Hệ thống đang hiển thị dữ liệu gần nhất và sẽ tự động đồng bộ lại.") })),
       onSettled: () => setState(current => ({ ...current, loading: false })),
     });
     refreshRef.current = polling.refresh;

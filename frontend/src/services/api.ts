@@ -30,9 +30,12 @@ api.interceptors.response.use(
   },
 );
 
-export function getApiErrorMessage(error: unknown, fallback = "Đã xảy ra lỗi, vui lòng thử lại"): string {
+export function getApiErrorMessage(error: unknown, fallback = "Đã xảy ra sự cố, vui lòng thử lại sau giây lát."): string {
   if (axios.isAxiosError<{ message?: string }>(error)) {
-    return error.response?.data?.message ?? fallback;
+    if (error.response?.data?.message) return error.response.data.message;
+    if (error.code === "ECONNABORTED") return "Máy chủ phản hồi chậm, vui lòng thử lại sau giây lát.";
+    if (!error.response) return "Không thể kết nối tới máy chủ. Vui lòng kiểm tra đường truyền mạng và thử lại.";
+    return fallback;
   }
   return fallback;
 }

@@ -86,7 +86,7 @@ export function AlertsScreen() {
   const handleAcknowledge = async (a: AlertModel) => {
     try {
       await smartAgriApi.acknowledgeAlert(a.id);
-      showSuccess('Đã xác nhận cảnh báo');
+      showSuccess('Đã xác nhận tiếp nhận cảnh báo.');
       await loadData(true);
     } catch (e) {
       showError(e);
@@ -96,7 +96,7 @@ export function AlertsScreen() {
   const handleResolve = async (a: AlertModel) => {
     try {
       await smartAgriApi.resolveAlert(a.id);
-      showSuccess('Đã đóng cảnh báo hoàn tất');
+      showSuccess('Đã đóng sự cố cảnh báo.');
       await loadData(true);
     } catch (e) {
       showError(e);
@@ -297,7 +297,7 @@ export function AlertsScreen() {
                   color="#16A34A"
                 />
                 <Text style={styles.emptyText}>
-                  Hệ thống ổn định, không có cảnh báo đang mở.
+                  Hệ thống đang vận hành ổn định, chưa có cảnh báo nào.
                 </Text>
               </View>
             ) : (

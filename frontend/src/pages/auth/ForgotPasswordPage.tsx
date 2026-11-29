@@ -184,7 +184,7 @@ export function ForgotPasswordPage() {
                   )}
                   {!emailSent && issuedCode && (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-900">
-                      Mã xác thực khôi phục (chế độ Local, hiệu lực 5 phút): <b className="tracking-widest">{issuedCode}</b>
+                      Mã xác thực khôi phục (hiệu lực 5 phút): <b className="tracking-widest">{issuedCode}</b>
                     </div>
                   )}
                   <div>

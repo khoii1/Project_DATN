@@ -15,12 +15,12 @@ import {
 import type { NavigationItem } from "../types/navigation";
 
 export const navigationItems: NavigationItem[] = [
-  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Tổng quan", path: "/dashboard", icon: LayoutDashboard },
   { label: "Trang trại", path: "/farms", icon: Tractor },
   { label: "Khu vực trồng", path: "/zones", icon: Map },
   { label: "Cây trồng", path: "/crops", icon: Sprout },
   { label: "Thiết bị", path: "/devices", icon: Cpu },
-  { label: "Dữ liệu cảm biến", path: "/sensors", icon: Activity },
+  { label: "Cảm biến", path: "/sensors", icon: Activity },
   { label: "Cảnh báo", path: "/alerts", icon: BellRing },
   { label: "Điều khiển tưới", path: "/irrigation", icon: Droplets },
   { label: "Báo cáo", path: "/reports", icon: ChartNoAxesCombined },

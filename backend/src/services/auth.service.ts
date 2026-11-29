@@ -78,7 +78,8 @@ export const authService = {
 
     if (env.nodeEnv === "production") {
       registerOtpStore.delete(normalizedEmail);
-      throw new AppError(503, "Máy chủ chưa cấu hình dịch vụ gửi Email (vui lòng thêm biến EMAIL_WEBHOOK_URL trên Render)");
+      console.error("[Register OTP] Missing EMAIL_WEBHOOK_URL in production environment");
+      throw new AppError(503, "Dịch vụ gửi mã xác thực qua Email hiện chưa sẵn sàng. Vui lòng liên hệ quản trị viên.");
     }
 
     console.log(`[Register OTP - Local Dev] Email=${normalizedEmail} Code=${otpCode} (valid 5m)`);
@@ -243,9 +244,10 @@ export const authService = {
 
     if (env.nodeEnv === "production") {
       passwordResetStore.delete(normalizedEmail);
+      console.error("[Password Reset OTP] Missing EMAIL_WEBHOOK_URL in production environment");
       throw new AppError(
         503,
-        "Máy chủ chưa cấu hình dịch vụ gửi Email (vui lòng thêm biến EMAIL_WEBHOOK_URL trên Render)",
+        "Dịch vụ gửi mã xác thực qua Email hiện chưa sẵn sàng. Vui lòng liên hệ quản trị viên.",
       );
     }
 

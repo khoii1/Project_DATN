@@ -30,7 +30,7 @@ export function Sidebar({ collapsed, mobileOpen, onToggleCollapse, onCloseMobile
           {(
             <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
               <p className="truncate text-[15px] font-bold tracking-tight">Smart Agriculture</p>
-              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-200/70">Farm Management</p>
+              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200/75">Nông nghiệp thông minh</p>
             </div>
           )}
           <button onClick={onCloseMobile} className="ml-auto rounded-lg p-2 text-emerald-100 hover:bg-white/10 lg:hidden" aria-label="Đóng thanh điều hướng">
@@ -59,7 +59,7 @@ export function Sidebar({ collapsed, mobileOpen, onToggleCollapse, onCloseMobile
         </nav>
 
         <div className="hidden border-t border-white/10 p-3 lg:block">
-          <button onClick={onToggleCollapse} className={`flex h-10 w-full items-center rounded-xl text-sm font-medium text-emerald-50/75 transition hover:bg-white/10 hover:text-white ${collapsed ? "justify-center" : "gap-3 px-3"}`} title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}>
+          <button onClick={onToggleCollapse} className={`flex h-10 w-full items-center rounded-xl text-sm font-medium text-emerald-50/75 transition hover:bg-white/10 hover:text-white ${collapsed ? "justify-center" : "gap-3 px-3"}`} title={collapsed ? "Mở rộng menu" : "Thu gọn menu"}>
             {collapsed ? <ChevronRight className="h-5 w-5" /> : <><ChevronLeft className="h-5 w-5" /><span>Thu gọn menu</span></>}
           </button>
         </div>

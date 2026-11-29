@@ -6,6 +6,7 @@ import { FarmFormModal } from "../../components/farms/FarmFormModal";
 import { StaffAssignmentModal } from "../../components/farms/StaffAssignmentModal";
 import { ZoneFormModal } from "../../components/zones/ZoneFormModal";
 import { useAuth } from "../../hooks/useAuth";
+import { useUiFeedback } from "../../contexts/UiFeedbackContext";
 import { getApiErrorMessage } from "../../services/api";
 import { farmService, type FarmInput } from "../../services/farm.service";
 import { zoneService, type ZoneInput } from "../../services/zone.service";
@@ -19,6 +20,7 @@ export function FarmDetailPage() {
   const { farmId = "" } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { confirmAction, notifySuccess, notifyError } = useUiFeedback();
   const canManage = user?.role !== "STAFF";
   const [farm, setFarm] = useState<Farm | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -88,9 +90,15 @@ export function FarmDetailPage() {
   };
   const handleDeleteFarm = async () => {
     if (!farm) return;
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa trang trại "${farm.name}"?\nToàn bộ khu vực, cây trồng và thiết bị thuộc trang trại này cũng sẽ bị xóa.`)) return;
-    try { await farmService.remove(farm.id); navigate("/farms"); }
-    catch (requestError) { setError(getApiErrorMessage(requestError)); }
+    const ok = await confirmAction({
+      title: "Xóa trang trại?",
+      description: `Bạn có chắc chắn muốn xóa trang trại "${farm.name}"? Toàn bộ khu vực, cây trồng và thiết bị thuộc trang trại này cũng sẽ bị xóa.`,
+      confirmLabel: "Xóa trang trại",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try { await farmService.remove(farm.id); notifySuccess(`Đã xóa trang trại "${farm.name}".`); navigate("/farms"); }
+    catch (requestError) { const msg = getApiErrorMessage(requestError); setError(msg); notifyError(msg); }
   };
 
   if (loading) return <div className="space-y-4"><div className="h-32 animate-pulse rounded-2xl bg-slate-100" /><div className="h-80 animate-pulse rounded-2xl bg-slate-100" /></div>;

@@ -1,5 +1,6 @@
 import { AppRoutes } from "./routes/AppRoutes";
 import { AuthProvider } from "./contexts/AuthProvider";
+import { UiFeedbackProvider } from "./contexts/UiFeedbackContext";
 import { Component, type ReactNode } from "react";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -18,5 +19,5 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 export default function App() {
-  return <AppErrorBoundary><AuthProvider><AppRoutes /></AuthProvider></AppErrorBoundary>;
+  return <AppErrorBoundary><UiFeedbackProvider><AuthProvider><AppRoutes /></AuthProvider></UiFeedbackProvider></AppErrorBoundary>;
 }

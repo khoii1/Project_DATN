@@ -4,6 +4,7 @@ import { PageHeader } from "../../components/common/PageHeader";
 import { UserFormModal, type UserFormValue } from "../../components/users/UserFormModal";
 import { UserStatusDialog } from "../../components/users/UserStatusDialog";
 import { useAuth } from "../../hooks/useAuth";
+import { useUiFeedback } from "../../contexts/UiFeedbackContext";
 import { getApiErrorMessage } from "../../services/api";
 import { userService, type UserListData, type UserRecord } from "../../services/user.service";
 import { roleLabels, type UserRole, type UserStatus } from "../../types/auth";
@@ -18,6 +19,7 @@ const initialData: UserListData = { items: [], pagination: { page: 1, limit: 10,
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
+  const { confirmAction, notifySuccess, notifyError } = useUiFeedback();
   const [data, setData] = useState<UserListData>(initialData);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -97,13 +99,23 @@ export function UsersPage() {
   };
 
   const handleDeleteUser = async (target: UserRecord) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa tài khoản "${target.fullName}" (${target.email})?`)) return;
+    const ok = await confirmAction({
+      title: "Xóa tài khoản người dùng?",
+      description: `Bạn có chắc chắn muốn xóa tài khoản "${target.fullName}" (${target.email})? Hành động này không thể hoàn tác.`,
+      confirmLabel: "Xóa tài khoản",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       await userService.removeUser(target.id);
-      setFeedback(`Đã xóa tài khoản "${target.email}" thành công`);
+      const msg = `Đã xóa tài khoản "${target.email}".`;
+      setFeedback(msg);
+      notifySuccess(msg);
       await loadUsers();
     } catch (error) {
-      setPageError(getApiErrorMessage(error));
+      const msg = getApiErrorMessage(error);
+      setPageError(msg);
+      notifyError(msg);
     }
   };
 

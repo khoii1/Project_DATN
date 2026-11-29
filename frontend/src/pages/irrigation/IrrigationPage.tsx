@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { PageHeader } from "../../components/common/PageHeader";
 import { usePolling } from "../../hooks/usePolling";
 import { useAuth } from "../../hooks/useAuth";
+import { useUiFeedback } from "../../contexts/UiFeedbackContext";
 import { actuatorService, commandService } from "../../services/actuator.service";
 import { automationService } from "../../services/automation.service";
 import { getApiErrorMessage } from "../../services/api";
@@ -27,7 +28,7 @@ const time = (value: string | null) => value ? new Intl.DateTimeFormat("vi-VN", 
 export function IrrigationPage() {
   const commandGeneration = useRef(0);
   const [watchedCommandId, setWatchedCommandId] = useState<string | null>(null);
-  const { user } = useAuth(); const canManage = user?.role !== "STAFF"; const [tab, setTab] = useState<IrrigationTab>("manual"); const [items, setItems] = useState<Actuator[]>([]); const [rules, setRules] = useState<AutomationRule[]>([]); const [commands, setCommands] = useState<DeviceCommand[]>([]); const [summary, setSummary] = useState(emptySummary); const [farms, setFarms] = useState<Farm[]>([]); const [zones, setZones] = useState<Zone[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [farmId, setFarmId] = useState(""); const [zoneId, setZoneId] = useState(""); const [deviceId, setDeviceId] = useState(""); const [feedback, setFeedback] = useState(""); const [confirm, setConfirm] = useState<{ actuator: Actuator; command: DeviceCommandType; rule?: AutomationRule } | null>(null); const [form, setForm] = useState<Actuator | null | undefined>(undefined); const [submitting, setSubmitting] = useState(false); const [modalError, setModalError] = useState("");
+  const { user } = useAuth(); const { confirmAction, notifySuccess, notifyError } = useUiFeedback(); const canManage = user?.role !== "STAFF"; const [tab, setTab] = useState<IrrigationTab>("manual"); const [items, setItems] = useState<Actuator[]>([]); const [rules, setRules] = useState<AutomationRule[]>([]); const [commands, setCommands] = useState<DeviceCommand[]>([]); const [summary, setSummary] = useState(emptySummary); const [farms, setFarms] = useState<Farm[]>([]); const [zones, setZones] = useState<Zone[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [farmId, setFarmId] = useState(""); const [zoneId, setZoneId] = useState(""); const [deviceId, setDeviceId] = useState(""); const [feedback, setFeedback] = useState(""); const [confirm, setConfirm] = useState<{ actuator: Actuator; command: DeviceCommandType; rule?: AutomationRule } | null>(null); const [form, setForm] = useState<Actuator | null | undefined>(undefined); const [submitting, setSubmitting] = useState(false); const [modalError, setModalError] = useState("");
   const request = useCallback(async (signal: AbortSignal) => {
     const generation = commandGeneration.current;
     const [data, totals, history] = await Promise.all([actuatorService.list({ farmId, zoneId, deviceId, type: "PUMP", limit: 100 }, signal), actuatorService.summary({ farmId, zoneId, deviceId, type: "PUMP" }, signal), tab === "history" ? commandService.list({ farmId, zoneId, deviceId, limit: 100 }, signal) : Promise.resolve({ items: [] as DeviceCommand[] })]);
@@ -51,7 +52,9 @@ export function IrrigationPage() {
       const result = await actuatorService.command(confirm.actuator.id, confirm.command);
       setWatchedCommandId(result.command.id);
       if (result.command.status === "FAILED") throw new Error(manualCommandFeedback(result.command));
-      setFeedback(manualCommandFeedback(result.command));
+      const fb = manualCommandFeedback(result.command);
+      setFeedback(fb);
+      notifySuccess(fb);
       commandGeneration.current++;
       setItems(current => current.map(item => item.id === result.actuator.id ? { ...item, ...result.actuator, latestCommand: result.command } : item));
       setConfirm(null);
@@ -75,8 +78,8 @@ export function IrrigationPage() {
       const data = await automationService.list({ farmId, zoneId, limit: 100 }); setRules(data.items);
     } catch (requestError) { setFeedback(getApiErrorMessage(requestError)); }
   };
-  const save = async (input: ActuatorInput) => { setSubmitting(true); setModalError(""); try { if (form) await actuatorService.update(form.id, input); else await actuatorService.create(input); setFeedback(form ? "Đã cập nhật thông tin máy bơm" : "Đã thêm máy bơm mới"); setForm(undefined); await load(); } catch (requestError) { setModalError(getApiErrorMessage(requestError)); } finally { setSubmitting(false); } };
-  const handleDeleteActuator = async (actuator: Actuator) => { if (!window.confirm(`Bạn có chắc chắn muốn xóa máy bơm "${actuator.name}" (${actuator.actuatorCode})?`)) return; try { await actuatorService.remove(actuator.id); setFeedback(`Đã xóa máy bơm "${actuator.name}"`); await load(); } catch (requestError) { setFeedback(getApiErrorMessage(requestError)); } };
+  const save = async (input: ActuatorInput) => { setSubmitting(true); setModalError(""); try { if (form) await actuatorService.update(form.id, input); else await actuatorService.create(input); const msg = form ? "Đã cập nhật thông tin máy bơm." : "Đã thêm máy bơm mới."; setFeedback(msg); notifySuccess(msg); setForm(undefined); await load(); } catch (requestError) { setModalError(getApiErrorMessage(requestError)); } finally { setSubmitting(false); } };
+  const handleDeleteActuator = async (actuator: Actuator) => { const ok = await confirmAction({ title: "Xóa máy bơm?", description: `Bạn có chắc chắn muốn xóa máy bơm "${actuator.name}" (${actuator.actuatorCode})?`, confirmLabel: "Xóa máy bơm", tone: "danger" }); if (!ok) return; try { await actuatorService.remove(actuator.id); const msg = `Đã xóa máy bơm "${actuator.name}".`; setFeedback(msg); notifySuccess(msg); await load(); } catch (requestError) { const msg = getApiErrorMessage(requestError); setFeedback(msg); notifyError(msg); } };
   const ruleByActuator = new Map<string, AutomationRule>();
   for (const rule of rules) if (!ruleByActuator.has(rule.actuatorId) || rule.enabled) ruleByActuator.set(rule.actuatorId, rule);
   const tabs: Array<{ id: IrrigationTab; label: string; icon: typeof Droplets }> = [{ id: "manual", label: "Điều khiển thủ công", icon: Droplets }, { id: "automation", label: "Tự động tưới", icon: Bot }, { id: "history", label: "Lịch sử lệnh", icon: History }];

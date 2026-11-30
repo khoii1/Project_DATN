@@ -1,5 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import { File, Paths } from 'expo-file-system';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -34,6 +37,7 @@ import type {
   ZoneModel,
 } from '../types/models';
 import { AppFormatters } from '../utils/formatters';
+import { buildMobilePdfReportHtml } from '../utils/pdfReport';
 
 type SectionKey =
   | null
@@ -110,7 +114,7 @@ export function MoreScreen() {
           <MenuRow
             icon="bar-chart-outline"
             color="#EA580C"
-            title="Báo cáo và Xuất dữ liệu CSV"
+            title="Báo cáo PDF và Xuất dữ liệu CSV"
             subtitle="Thống kê và xuất đủ 4 loại báo cáo CSV tiếng Việt"
             onPress={() => setSection('reports')}
           />
@@ -165,7 +169,7 @@ export function MoreScreen() {
                     : section === 'devices'
                       ? 'Thiết bị điều khiển'
                       : section === 'reports'
-                        ? 'Báo cáo và Xuất CSV'
+                        ? 'Báo cáo và Xuất dữ liệu'
                         : section === 'logs'
                           ? 'Nhật ký hoạt động'
                           : section === 'users'
@@ -1595,38 +1599,100 @@ function ReportsSubView() {
   const [days, setDays] = useState<1 | 7 | 30>(7);
   const [bundle, setBundle] = useState<ReportBundleModel | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    setLoading(true);
+  const buildDateRange = useCallback(() => {
     const to = new Date();
     const from = new Date(to);
     from.setDate(from.getDate() - (days - 1));
     from.setHours(0, 0, 0, 0);
+    return { from, to };
+  }, [days]);
+
+  useEffect(() => {
+    setLoading(true);
+    const { from, to } = buildDateRange();
     smartAgriApi
       .loadReportBundle({ from: from.toISOString(), to: to.toISOString() })
       .then(setBundle)
       .catch(showError)
       .finally(() => setLoading(false));
-  }, [days, showError]);
+  }, [buildDateRange, showError]);
 
-  const shareCsv = async (type: string, label: string) => {
+  const exportPdf = async () => {
+    if (!bundle || exportingKey) return;
+    setExportingKey('pdf');
     try {
-      const to = new Date();
-      const from = new Date(to);
-      from.setDate(from.getDate() - (days - 1));
-      from.setHours(0, 0, 0, 0);
+      const { from, to } = buildDateRange();
+      const html = buildMobilePdfReportHtml({ bundle, from, to });
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        return;
+      }
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          UTI: 'com.adobe.pdf',
+          dialogTitle: 'Lưu hoặc chia sẻ Báo cáo PDF',
+        });
+      } else {
+        await Print.printAsync({ uri });
+      }
+      showSuccess('Đã tạo báo cáo PDF thành công.');
+    } catch (e) {
+      showError(e);
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
+  const shareCsv = async (type: 'sensor-readings' | 'device-commands' | 'alerts' | 'activity-logs', label: string) => {
+    if (exportingKey) return;
+    setExportingKey(type);
+    try {
+      const { from, to } = buildDateRange();
       const csv = await smartAgriApi.exportReportCsv({
         type,
         from: from.toISOString(),
         to: to.toISOString(),
       });
-      await Share.share({
-        title: `Báo cáo CSV - ${label}`,
-        message: csv,
-      });
-      showSuccess(`Đã xuất dữ liệu CSV (${label})`);
+      const content = csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`;
+      const fileName = `bao-cao-${type}-${Date.now()}.csv`;
+
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.click();
+        URL.revokeObjectURL(url);
+        showSuccess(`Đã tải tệp CSV (${label}).`);
+        return;
+      }
+
+      const csvFile = new File(Paths.cache, fileName);
+      csvFile.create({ overwrite: true });
+      csvFile.write(content);
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(csvFile.uri, {
+          mimeType: 'text/csv',
+          UTI: 'public.comma-separated-values-text',
+          dialogTitle: `Xuất tệp CSV - ${label}`,
+        });
+        showSuccess(`Đã xuất tệp CSV (${label}).`);
+      } else {
+        await Share.share({
+          title: `Báo cáo CSV - ${label}`,
+          message: content.slice(0, 50000),
+        });
+      }
     } catch (e) {
       showError(e);
+    } finally {
+      setExportingKey(null);
     }
   };
 
@@ -1656,32 +1722,71 @@ function ReportsSubView() {
         ))}
       </View>
 
+      <TouchableOpacity
+        disabled={loading || !bundle || exportingKey !== null}
+        onPress={() => void exportPdf()}
+        style={[
+          styles.primaryBtn,
+          {
+            marginTop: 0,
+            marginBottom: 10,
+            paddingVertical: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            opacity: loading || !bundle || exportingKey !== null ? 0.65 : 1,
+          },
+        ]}
+      >
+        {exportingKey === 'pdf' ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <Ionicons name="document-text-outline" size={18} color="#FFFFFF" />
+        )}
+        <Text style={styles.primaryBtnText}>
+          {exportingKey === 'pdf' ? 'Đang tạo báo cáo PDF...' : 'Xuất báo cáo PDF'}
+        </Text>
+      </TouchableOpacity>
+
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
         <TouchableOpacity
+          disabled={exportingKey !== null}
           onPress={() => void shareCsv('sensor-readings', 'Cảm biến')}
-          style={[styles.primaryBtn, { flex: 1, marginTop: 0, paddingVertical: 10 }]}
+          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10, opacity: exportingKey !== null ? 0.6 : 1 }]}
         >
-          <Text style={styles.primaryBtnText}>CSV Cảm biến</Text>
+          <Text style={styles.outlineBtnText}>
+            {exportingKey === 'sensor-readings' ? 'Đang xuất...' : 'CSV Cảm biến'}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
+          disabled={exportingKey !== null}
           onPress={() => void shareCsv('device-commands', 'Lệnh tưới')}
-          style={[styles.primaryBtn, { flex: 1, marginTop: 0, paddingVertical: 10, backgroundColor: '#0284C7' }]}
+          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10, opacity: exportingKey !== null ? 0.6 : 1 }]}
         >
-          <Text style={styles.primaryBtnText}>CSV Lệnh tưới</Text>
+          <Text style={styles.outlineBtnText}>
+            {exportingKey === 'device-commands' ? 'Đang xuất...' : 'CSV Lệnh tưới'}
+          </Text>
         </TouchableOpacity>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
         <TouchableOpacity
+          disabled={exportingKey !== null}
           onPress={() => void shareCsv('alerts', 'Cảnh báo')}
-          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10 }]}
+          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10, opacity: exportingKey !== null ? 0.6 : 1 }]}
         >
-          <Text style={styles.outlineBtnText}>CSV Cảnh báo</Text>
+          <Text style={styles.outlineBtnText}>
+            {exportingKey === 'alerts' ? 'Đang xuất...' : 'CSV Cảnh báo'}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() => void shareCsv('devices', 'Thiết bị')}
-          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10 }]}
+          disabled={exportingKey !== null}
+          onPress={() => void shareCsv('activity-logs', 'Nhật ký')}
+          style={[styles.outlineBtn, { flex: 1, marginTop: 0, paddingVertical: 10, opacity: exportingKey !== null ? 0.6 : 1 }]}
         >
-          <Text style={styles.outlineBtnText}>CSV Thiết bị</Text>
+          <Text style={styles.outlineBtnText}>
+            {exportingKey === 'activity-logs' ? 'Đang xuất...' : 'CSV Nhật ký'}
+          </Text>
         </TouchableOpacity>
       </View>
 

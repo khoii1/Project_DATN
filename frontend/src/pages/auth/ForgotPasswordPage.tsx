@@ -103,7 +103,7 @@ export function ForgotPasswordPage() {
             <Sprout className="h-3.5 w-3.5" />Bảo mật tài khoản
           </span>
           <h1 className="mt-7 text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
-            Khôi phục quyền truy cập<br />nhanh chóng & an toàn.
+            Khôi phục quyền truy cập<br />nhanh chóng và an toàn.
           </h1>
           <p className="mt-6 max-w-lg text-base leading-7 text-emerald-50/65">
             Xác thực qua mã khôi phục 6 chữ số có hiệu lực 5 phút để thiết lập lại mật khẩu mới cho tài khoản của bạn.

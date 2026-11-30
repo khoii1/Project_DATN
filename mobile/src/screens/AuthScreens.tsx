@@ -246,7 +246,7 @@ export function AuthFlowScreen() {
         </View>
         <Text style={styles.appTitle}>Nông Nghiệp Thông Minh</Text>
         <Text style={styles.appSub}>
-          Giám sát môi trường & điều khiển tưới tự động IoT thời gian thực
+          Giám sát môi trường và điều khiển tưới tự động IoT thời gian thực
         </Text>
 
         <View style={styles.card}>
@@ -471,7 +471,7 @@ export function AuthFlowScreen() {
                   ? 'Đăng nhập'
                   : mode === 'register'
                     ? regOtpStep
-                      ? 'Xác nhận & Tạo tài khoản'
+                      ? 'Xác nhận và Tạo tài khoản'
                       : 'Gửi mã xác thực Email'
                     : otpStep
                       ? 'Đặt lại mật khẩu mới'

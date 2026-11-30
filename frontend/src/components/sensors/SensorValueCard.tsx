@@ -1,4 +1,5 @@
 import { ArrowUpRight, Droplets, Sprout, Sun, Thermometer } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { AlertSeverity } from "../../types/alert";
 import { severityLabels } from "../../types/alert";
@@ -12,6 +13,7 @@ interface Props {
   recordedAt: string | null;
   name?: string;
   alertSeverity?: AlertSeverity;
+  actions?: ReactNode;
 }
 
 const icons: Record<SensorType, typeof Thermometer> = {
@@ -34,7 +36,7 @@ const tones: Record<AlertSeverity, string> = {
   CRITICAL: "bg-red-50 text-red-700",
 };
 
-export function SensorValueCard({ sensorId, type, value, name, alertSeverity }: Props) {
+export function SensorValueCard({ sensorId, type, value, name, alertSeverity, actions }: Props) {
   const Icon = icons[type];
   const meta = sensorMetadata[type];
   const hasValue = value !== null && Number.isFinite(value);
@@ -71,14 +73,18 @@ export function SensorValueCard({ sensorId, type, value, name, alertSeverity }: 
         </p>
       </div>
 
-      {sensorId && (
+      {actions ? (
+        <div className="mt-3 flex items-center justify-end gap-1 border-t border-slate-100 pt-2">
+          {actions}
+        </div>
+      ) : sensorId ? (
         <div className="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5 text-xs font-semibold text-brand-700">
           <span className="inline-flex items-center gap-0.5 opacity-80 transition group-hover:opacity-100">
             Xem biểu đồ
             <ArrowUpRight className="h-3.5 w-3.5" />
           </span>
         </div>
-      )}
+      ) : null}
     </article>
   );
 

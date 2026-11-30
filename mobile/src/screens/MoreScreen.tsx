@@ -72,12 +72,12 @@ export function MoreScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.groupHeading}>Quản lý Nông trại & Hạ tầng IoT</Text>
+        <Text style={styles.groupHeading}>Quản lý Nông trại và Hạ tầng IoT</Text>
         <View style={styles.menuBox}>
           <MenuRow
             icon="leaf-outline"
             color="#16A34A"
-            title="Trang trại & Phân quyền nhân sự"
+            title="Trang trại và Phân quyền nhân sự"
             subtitle="Thêm/sửa trang trại, phân công nhân viên và cấp quyền tưới"
             onPress={() => setSection('farms')}
           />
@@ -91,7 +91,7 @@ export function MoreScreen() {
           <MenuRow
             icon="nutrition-outline"
             color="#059669"
-            title="Cây trồng & Mùa vụ"
+            title="Cây trồng và Mùa vụ"
             subtitle="Thêm/sửa giống cây và trạng thái sinh trưởng"
             onPress={() => setSection('crops')}
           />
@@ -105,12 +105,12 @@ export function MoreScreen() {
           />
         </View>
 
-        <Text style={styles.groupHeading}>Thống kê, Nhật ký & Hệ thống</Text>
+        <Text style={styles.groupHeading}>Thống kê, Nhật ký và Hệ thống</Text>
         <View style={styles.menuBox}>
           <MenuRow
             icon="bar-chart-outline"
             color="#EA580C"
-            title="Báo cáo & Xuất dữ liệu CSV"
+            title="Báo cáo và Xuất dữ liệu CSV"
             subtitle="Thống kê và xuất đủ 4 loại báo cáo CSV tiếng Việt"
             onPress={() => setSection('reports')}
           />
@@ -133,7 +133,7 @@ export function MoreScreen() {
           <MenuRow
             icon="person-circle-outline"
             color="#0F172A"
-            title="Hồ sơ cá nhân, Mật khẩu & Máy chủ"
+            title="Hồ sơ cá nhân và Bảo mật"
             subtitle="Đổi mật khẩu hoặc cập nhật địa chỉ IP Server"
             onPress={() => setSection('profile')}
             last
@@ -157,20 +157,20 @@ export function MoreScreen() {
             </TouchableOpacity>
             <Text style={styles.subHeaderTitle}>
               {section === 'farms'
-                ? 'Trang trại & Nhân sự'
+                ? 'Trang trại và Nhân sự'
                 : section === 'zones'
                   ? 'Quản lý Khu vực'
                   : section === 'crops'
-                    ? 'Cây trồng & Mùa vụ'
+                    ? 'Cây trồng và Mùa vụ'
                     : section === 'devices'
                       ? 'Thiết bị điều khiển'
                       : section === 'reports'
-                        ? 'Báo cáo & Xuất CSV'
+                        ? 'Báo cáo và Xuất CSV'
                         : section === 'logs'
                           ? 'Nhật ký hoạt động'
                           : section === 'users'
                             ? 'Quản lý Người dùng'
-                            : 'Hồ sơ & Cài đặt'}
+                            : 'Hồ sơ và Cài đặt'}
             </Text>
           </View>
           {section === 'farms' && <FarmsSubView />}
@@ -407,7 +407,7 @@ function FarmsSubView() {
             )}
             <TouchableOpacity onPress={() => void openStaff(f)}>
               <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#15803D' }}>
-                Nhân sự & Quyền tưới →
+                Nhân sự và Quyền tưới →
               </Text>
             </TouchableOpacity>
           </View>
@@ -1053,7 +1053,7 @@ function CropsSubView() {
         <View style={{ alignItems: 'flex-end', marginBottom: 12 }}>
           <TouchableOpacity onPress={() => void openCreate()} style={styles.addBtn}>
             <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>Thêm cây trồng & mùa vụ</Text>
+            <Text style={styles.addBtnText}>Thêm cây trồng và mùa vụ</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -1099,7 +1099,7 @@ function CropsSubView() {
 
       <KeyboardSafeModal
         visible={formOpen}
-        title={editingCrop ? 'Cập nhật cây trồng' : 'Thêm cây trồng & mùa vụ'}
+        title={editingCrop ? 'Cập nhật cây trồng' : 'Thêm cây trồng và mùa vụ'}
         onClose={() => setFormOpen(false)}
       >
         {!editingCrop && (
@@ -2004,7 +2004,7 @@ function UsersSubView() {
 
         {!editingUser && (
           <>
-            <Text style={styles.label}>Mật khẩu khởi tạo (tối thiểu 8 ký tự, chữ & số)</Text>
+            <Text style={styles.label}>Mật khẩu khởi tạo (tối thiểu 8 ký tự, chữ và số)</Text>
             <TextInput
               style={styles.input}
               value={password}

@@ -20,9 +20,9 @@ import { SensorsScreen } from './src/screens/SensorsScreen';
 const TAB_TITLES = [
   'Tổng quan nông trại',
   'Điều khiển tưới tiêu',
-  'Cảm biến & Biểu đồ',
+  'Cảm biến và Biểu đồ',
   'Cảnh báo vượt ngưỡng',
-  'Quản trị & Báo cáo',
+  'Quản trị và Báo cáo',
 ];
 
 function MainShell() {

@@ -314,7 +314,7 @@ export function RegisterPage() {
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isSubmitting
                 ? step === "form" ? "Đang gửi mã OTP..." : "Đang tạo tài khoản..."
-                : step === "form" ? "Gửi mã xác thực Email" : "Xác nhận & Tạo tài khoản"}
+                : step === "form" ? "Gửi mã xác thực Email" : "Xác nhận và Tạo tài khoản"}
             </button>
           </form>
 

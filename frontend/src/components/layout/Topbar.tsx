@@ -15,7 +15,7 @@ export function Topbar({ onOpenMobile }: TopbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [openAlertCount, setOpenAlertCount] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
-  const pageTitle = pageTitleByPath[pathname] ?? (pathname === "/sensors/history" ? "Lịch sử & biểu đồ" : Object.entries(pageTitleByPath).find(([path]) => pathname.startsWith(`${path}/`))?.[1]) ?? "Smart Agriculture";
+  const pageTitle = pageTitleByPath[pathname] ?? (pathname === "/sensors/history" ? "Lịch sử và biểu đồ" : Object.entries(pageTitleByPath).find(([path]) => pathname.startsWith(`${path}/`))?.[1]) ?? "Smart Agriculture";
   const initials = user?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() ?? "U";
 
   const handleLogout = async () => {

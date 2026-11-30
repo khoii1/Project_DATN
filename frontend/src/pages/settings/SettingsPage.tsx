@@ -129,7 +129,7 @@ export function SettingsPage() {
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 id="account-overview-title" className="text-lg font-bold text-slate-900">Tổng quan tài khoản & Phân quyền</h2>
+                  <h2 id="account-overview-title" className="text-lg font-bold text-slate-900">Tổng quan tài khoản và Phân quyền</h2>
                   <p className="text-xs text-slate-500">Email, vai trò và trạng thái hoạt động được quản lý theo chính sách phân quyền hệ thống.</p>
                 </div>
               </div>

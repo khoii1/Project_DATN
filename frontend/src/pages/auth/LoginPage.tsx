@@ -81,7 +81,6 @@ export function LoginPage() {
             <button type="submit" disabled={isSubmitting} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-bold text-white shadow-lg shadow-brand-600/15 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-70">{isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}{isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}</button>
           </form>
           <p className="mt-6 text-center text-sm text-slate-600">Chưa có tài khoản? <button type="button" onClick={() => navigate("/register")} className="font-bold text-brand-700 hover:underline">Đăng ký tài khoản mới</button></p>
-          <div className="mt-7 rounded-xl border border-brand-100 bg-brand-50/70 p-3.5 text-center text-xs leading-5 text-brand-800">Sử dụng tài khoản đã đăng ký hoặc được quản trị viên cấp để truy cập hệ thống.</div>
         </div>
       </section>
     </main>

@@ -58,8 +58,7 @@ export function LoginPage() {
       <section className="flex min-h-screen items-center justify-center bg-slate-50/60 px-5 py-10 sm:px-10">
         <div className="w-full max-w-md">
           <div className="mb-9 flex items-center gap-3 lg:hidden"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white"><Leaf className="h-5 w-5" /></span><span className="font-bold text-slate-900">Smart Agriculture</span></div>
-          <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-600">Chào mừng trở lại</p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950">Đăng nhập hệ thống</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-slate-950">Đăng nhập hệ thống</h2>
           <p className="mt-3 text-sm leading-6 text-slate-500">Nhập thông tin để truy cập bảng điều khiển nông nghiệp thông minh.</p>
 
           <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>

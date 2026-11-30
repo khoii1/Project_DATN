@@ -151,7 +151,7 @@ export function UsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {data.items.map((user) => (
                   <tr key={user.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-4"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-xs font-bold text-brand-700">{user.fullName.split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase()}</span><div><p className="text-sm font-bold text-slate-800">{user.fullName}</p><p className="mt-0.5 text-xs text-slate-400">{user.id.slice(0, 8)}</p></div></div></td>
+                    <td className="px-5 py-4"><div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-xs font-bold text-brand-700">{user.fullName.split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase()}</span><p className="text-sm font-bold text-slate-800">{user.fullName}</p></div></td>
                     <td className="px-5 py-4"><p className="text-sm text-slate-700">{user.email}</p><p className="mt-1 text-xs text-slate-400">{user.phone || "Chưa cập nhật SĐT"}</p></td>
                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${roleBadge[user.role]}`}>{roleLabels[user.role]}</span></td>
                     <td className="px-5 py-4"><span className={`inline-flex items-center gap-1.5 text-xs font-bold ${user.status === "ACTIVE" ? "text-emerald-700" : "text-slate-400"}`}><span className={`h-2 w-2 rounded-full ${user.status === "ACTIVE" ? "bg-emerald-500" : "bg-slate-300"}`} />{user.status === "ACTIVE" ? "Hoạt động" : "Ngừng hoạt động"}</span></td>

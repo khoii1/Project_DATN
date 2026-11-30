@@ -88,7 +88,12 @@ export function DashboardPage() {
   const fetchZones = useCallback((signal: AbortSignal) => zoneService.list({ farmId, status: "ACTIVE", limit: 100 }, signal), [farmId]);
   const { error: zoneLookupError } = usePolling(fetchZones, {
     enabled: !!farmId && zonesLoadedFor !== farmId,
-    onSuccess: data => { setZones(data.items); setZoneId(current => data.items.some(zone => zone.id === current) ? current : data.items[0]?.id || ""); setZonesLoadedFor(farmId); },
+    onSuccess: data => {
+      const sorted = [...data.items].sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+      setZones(sorted);
+      setZoneId(current => sorted.some(zone => zone.id === current) ? current : sorted[0]?.id || "");
+      setZonesLoadedFor(farmId);
+    },
   });
   const monitoredZoneId = zones.find(zone => zone.id === zoneId && zone.farmId === farmId)?.id ?? "";
   const fetchMonitoring = useCallback(async (signal: AbortSignal) => { const generation = commandGeneration.current; const values = await Promise.all([

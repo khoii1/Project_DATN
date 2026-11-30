@@ -83,9 +83,12 @@ export function DashboardScreen({
             status: 'ACTIVE',
             limit: 100,
           });
-          setZones(zPage.items);
-          if (zPage.items.length > 0) {
-            setSelectedZoneId(zPage.items[0].id);
+          const sortedZones = [...zPage.items].sort((a, b) =>
+            a.name.localeCompare(b.name, 'vi', { numeric: true }),
+          );
+          setZones(sortedZones);
+          if (sortedZones.length > 0) {
+            setSelectedZoneId(sortedZones[0].id);
           }
         }
       } catch (e) {

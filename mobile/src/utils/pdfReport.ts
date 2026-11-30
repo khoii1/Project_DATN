@@ -123,11 +123,11 @@ export function buildMobilePdfReportHtml(params: {
     h1{font-size:23px;line-height:1.2}
     h2{font-size:15px;margin-bottom:8px}
     h3{font-size:13px}
-    svg{display:block;width:100%;height:42mm}
+    svg{display:block;width:100%;height:37mm}
     svg text{font:11px Arial,sans-serif;fill:#52665e}
     svg .value{font-weight:700;fill:#163b30}
-    .sheet{padding:12mm 13mm 10mm;height:296mm;max-height:296mm;overflow:hidden;display:flex;flex-direction:column;page-break-after:always}
-    .sheet:last-child{page-break-after:auto}
+    .sheet{padding:10mm 11mm 9mm;height:270mm;max-height:270mm;overflow:hidden;display:flex;flex-direction:column}
+    .sheet+.sheet{page-break-before:always;break-before:page}
     .heading{border-bottom:3px solid #19a36c;padding-bottom:11px;margin-bottom:14px}
     .brand{color:#17835b;font-weight:bold;letter-spacing:2px;font-size:11px;margin-bottom:5px}
     .scope{margin-top:6px;color:#52665e;font-size:11px}

@@ -58,20 +58,19 @@ export function buildVisualReport(data: VisualReportData): string {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Báo cáo Smart Agriculture</title><style>
     *{box-sizing:border-box}body{margin:0;background:#edf2ef;color:#163b30;font:13px Arial,sans-serif;line-height:1.45}h1,h2,h3,p{margin:0}h1{font-size:25px;line-height:1.2}h2{font-size:17px;margin-bottom:12px}h3{font-size:14px}svg{display:block;width:100%;height:auto}svg text{font:11px Arial,sans-serif;fill:#52665e}svg .value{font-weight:700;fill:#163b30}.toolbar{max-width:980px;margin:20px auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}.toolbar button{background:#15734e;color:white;border:0;padding:12px 18px;border-radius:8px;cursor:pointer;font-weight:bold}.sheet{max-width:980px;margin:0 auto 24px;background:white;padding:32px;box-shadow:0 3px 18px #163b3010}.heading{border-bottom:3px solid #19a36c;padding-bottom:18px;margin-bottom:18px}.brand{color:#17835b;font-weight:bold;letter-spacing:2px;font-size:11px;margin-bottom:8px}.scope{margin-top:10px;color:#52665e;overflow-wrap:anywhere}.scope b{color:#163b30}.section{margin-top:22px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metric{padding:13px 15px;background:#f2f8f4;border:1px solid #e0ece4;border-radius:10px}.metric span,.metric small{display:block;color:#52665e}.metric strong{font-size:26px;display:block;line-height:1.3;margin:4px 0}.metric small{font-size:11px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.panel{border:1px solid #e0e9e3;border-radius:10px;padding:14px;break-inside:avoid}.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.panel-head span,.caption{font-size:11px;color:#52665e}.caption{margin-top:6px}.note{padding:10px 12px;background:#fff8e7;color:#7c5c16;border-radius:7px;font-size:11px;margin-top:14px}.empty{padding:35px 12px;text-align:center;color:#6a7d73}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#f0f7f3}td,th{padding:9px 8px;border-bottom:1px solid #e0e9e3;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}.footer{margin-top:20px;padding-top:12px;border-top:1px solid #e0e9e3;color:#718176;font-size:10px;display:flex;justify-content:space-between;align-items:center}.muted{color:#6a7d73;font-size:11px;margin-bottom:10px}
     @page{size:A4;margin:0}@media print{
-      body{background:white;font-size:10px;line-height:1.3;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      body{background:white;font-size:12px;line-height:1.45;print-color-adjust:exact;-webkit-print-color-adjust:exact}
       .toolbar{display:none}
-      .sheet{margin:0;padding:12mm;max-width:none;box-shadow:none}
+      .sheet{margin:0;padding:14mm 14mm 12mm;max-width:none;box-shadow:none;min-height:297mm;display:flex;flex-direction:column}
       .sheet+.sheet{break-before:page}
-      .sheet h1{font-size:21px}.sheet h2{font-size:14px;margin-bottom:8px}.sheet h3{font-size:12px}
-      .heading{padding-bottom:10px;margin-bottom:12px}.brand{margin-bottom:5px}.scope{margin-top:6px;font-size:10px}
-      .section{margin-top:12px}.grid,.metrics{gap:8px}.panel{padding:8px}
-      .panel svg{height:34mm;width:100%}
-      .panel-head span,.caption{font-size:10px}.caption{margin-top:4px}
-      .metric{padding:8px 10px}.metric strong{font-size:22px;margin:3px 0}.metric small{font-size:10px}
-      .muted{font-size:10px;margin-bottom:8px}
-      .sheet-end{break-inside:avoid;page-break-inside:avoid}
-      .note{padding:7px 9px;font-size:10px;margin-top:10px}
-      .footer{margin-top:8px;padding-top:6px;font-size:9px}
+      .sheet h1{font-size:24px}.sheet h2{font-size:16px;margin-bottom:10px}.sheet h3{font-size:13px}
+      .heading{padding-bottom:14px;margin-bottom:18px}.brand{margin-bottom:6px}.scope{margin-top:8px;font-size:11.5px}
+      .section{margin-top:20px}.grid,.metrics{gap:12px}.panel{padding:14px}
+      .panel svg{height:47mm;width:100%}
+      .panel-head span,.caption{font-size:11px}.caption{margin-top:6px}
+      .metric{padding:13px 15px}.metric strong{font-size:25px;margin:4px 0}.metric small{font-size:11px}
+      .muted{font-size:11px;margin-bottom:10px}
+      .sheet-end{margin-top:auto;padding-top:12px;break-inside:avoid;page-break-inside:avoid}
+      .footer{margin-top:0;padding-top:10px;font-size:10px}
       a{color:inherit}
     }@media screen and (max-width:650px){.sheet{padding:18px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.toolbar{flex-wrap:wrap}}
     </style></head><body><div class="toolbar"><span>Bản báo cáo trực quan · Chọn <b>Lưu dưới dạng PDF</b> trong hộp thoại in.</span><button id="print-report" type="button">In / Lưu PDF</button></div>

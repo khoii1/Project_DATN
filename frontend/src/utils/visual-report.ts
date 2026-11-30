@@ -60,16 +60,16 @@ export function buildVisualReport(data: VisualReportData): string {
     @page{size:A4;margin:0}@media print{
       body{background:white;font-size:12px;line-height:1.45;print-color-adjust:exact;-webkit-print-color-adjust:exact}
       .toolbar{display:none}
-      .sheet{margin:0;padding:14mm 14mm 12mm;max-width:none;box-shadow:none;min-height:297mm;display:flex;flex-direction:column}
+      .sheet{margin:0;padding:12mm 13mm 10mm;max-width:none;box-shadow:none;height:296mm;max-height:296mm;overflow:hidden;display:flex;flex-direction:column}
       .sheet+.sheet{break-before:page}
-      .sheet h1{font-size:24px}.sheet h2{font-size:16px;margin-bottom:10px}.sheet h3{font-size:13px}
-      .heading{padding-bottom:14px;margin-bottom:18px}.brand{margin-bottom:6px}.scope{margin-top:8px;font-size:11.5px}
-      .section{margin-top:20px}.grid,.metrics{gap:12px}.panel{padding:14px}
-      .panel svg{height:47mm;width:100%}
-      .panel-head span,.caption{font-size:11px}.caption{margin-top:6px}
-      .metric{padding:13px 15px}.metric strong{font-size:25px;margin:4px 0}.metric small{font-size:11px}
-      .muted{font-size:11px;margin-bottom:10px}
-      .sheet-end{margin-top:auto;padding-top:12px;break-inside:avoid;page-break-inside:avoid}
+      .sheet h1{font-size:23px}.sheet h2{font-size:15px;margin-bottom:8px}.sheet h3{font-size:13px}
+      .heading{padding-bottom:11px;margin-bottom:14px}.brand{margin-bottom:5px}.scope{margin-top:6px;font-size:11px}
+      .section{margin-top:15px}.grid,.metrics{gap:10px}.panel{padding:11px 12px}
+      .panel svg{height:42mm;width:100%}
+      .panel-head span,.caption{font-size:10.5px}.caption{margin-top:4px}
+      .metric{padding:11px 13px}.metric strong{font-size:24px;margin:3px 0}.metric small{font-size:10.5px}
+      .muted{font-size:10.5px;margin-bottom:8px}
+      .sheet-end{margin-top:auto;padding-top:10px;break-inside:avoid;page-break-inside:avoid}
       .footer{margin-top:0;padding-top:10px;font-size:10px}
       a{color:inherit}
     }@media screen and (max-width:650px){.sheet{padding:18px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.toolbar{flex-wrap:wrap}}

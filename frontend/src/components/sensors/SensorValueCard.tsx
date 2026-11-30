@@ -34,35 +34,23 @@ const tones: Record<AlertSeverity, string> = {
   CRITICAL: "bg-red-50 text-red-700",
 };
 
-export function SensorValueCard({ sensorId, type, value, recordedAt, name, alertSeverity }: Props) {
+export function SensorValueCard({ sensorId, type, value, name, alertSeverity }: Props) {
   const Icon = icons[type];
   const meta = sensorMetadata[type];
   const hasValue = value !== null && Number.isFinite(value);
-  const measured = recordedAt ? new Date(recordedAt) : null;
-  const validTime = measured !== null && Number.isFinite(measured.getTime());
 
   const content = (
     <article
-      className={`group min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 transition ${
+      className={`group flex h-full min-h-[146px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 transition ${
         sensorId ? "hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md hover:shadow-slate-900/5" : ""
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${iconColors[type]}`}>
-            <Icon className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="break-words text-xs font-bold uppercase tracking-wide text-slate-400">
-              {name || meta.label}
-            </p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
-              {hasValue ? `${value} ${meta.unit}` : "Chưa có dữ liệu"}
-            </p>
-          </div>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${iconColors[type]}`}>
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </span>
         <span
-          className={`rounded-full px-2 py-1 text-[10px] font-bold ${
+          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
             !hasValue
               ? "bg-slate-100 text-slate-600"
               : alertSeverity
@@ -73,31 +61,30 @@ export function SensorValueCard({ sensorId, type, value, recordedAt, name, alert
           {!hasValue ? "Chưa có dữ liệu" : alertSeverity ? severityLabels[alertSeverity] : "Ổn định"}
         </span>
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
-        <p className="truncate">
-          {validTime
-            ? `Cập nhật lúc ${new Intl.DateTimeFormat("vi-VN", {
-                timeZone: "Asia/Ho_Chi_Minh",
-                dateStyle: "short",
-                timeStyle: "medium",
-              }).format(measured)}`
-            : recordedAt
-              ? "Thời gian cập nhật chưa xác định"
-              : "Đang chờ dữ liệu từ cảm biến"}
+
+      <div className="mt-3 min-w-0">
+        <p className="truncate text-[11px] font-bold uppercase tracking-wide text-slate-400" title={name || meta.label}>
+          {name || meta.label}
         </p>
-        {sensorId && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-brand-700 opacity-75 transition group-hover:opacity-100">
-            Biểu đồ
+        <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+          {hasValue ? `${value} ${meta.unit}` : "—"}
+        </p>
+      </div>
+
+      {sensorId && (
+        <div className="mt-3 flex items-center justify-end border-t border-slate-100 pt-2.5 text-xs font-semibold text-brand-700">
+          <span className="inline-flex items-center gap-0.5 opacity-80 transition group-hover:opacity-100">
+            Xem biểu đồ
             <ArrowUpRight className="h-3.5 w-3.5" />
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 
   if (sensorId) {
     return (
-      <Link to={`/sensors/history?sensorId=${encodeURIComponent(sensorId)}`} className="block min-w-0">
+      <Link to={`/sensors/history?sensorId=${encodeURIComponent(sensorId)}`} className="block h-full min-w-0">
         {content}
       </Link>
     );

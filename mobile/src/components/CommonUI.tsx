@@ -213,11 +213,6 @@ export function SensorReadingCard({
         </Text>
         {value !== null && <Text style={styles.sensorUnit}>{displayUnit}</Text>}
       </View>
-      <Text style={styles.sensorTime} numberOfLines={1}>
-        {recordedAt
-          ? `Cập nhật ${AppFormatters.shortDateTime(recordedAt)}`
-          : 'Chưa có số liệu đo'}
-      </Text>
     </TouchableOpacity>
   );
 }

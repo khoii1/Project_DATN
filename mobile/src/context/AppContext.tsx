@@ -87,13 +87,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const savedUrl = await AsyncStorage.getItem(KEY_SERVER_URL);
-        if (savedUrl) {
-          apiClient.setServerUrl(savedUrl);
-          setServerUrlState(apiClient.getServerUrl());
-        } else {
-          setServerUrlState(apiClient.getServerUrl());
-        }
+        const defaultUrl = detectDefaultServerUrl();
+        apiClient.setServerUrl(defaultUrl);
+        setServerUrlState(apiClient.getServerUrl());
+        await AsyncStorage.setItem(KEY_SERVER_URL, apiClient.getServerUrl());
 
         const savedToken = await AsyncStorage.getItem(KEY_ACCESS_TOKEN);
         const savedUser = await AsyncStorage.getItem(KEY_USER_JSON);

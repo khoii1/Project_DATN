@@ -233,11 +233,13 @@ export function AuthFlowScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'android' ? 'height' : undefined}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
       >
         <View style={styles.logoBox}>
           <Ionicons name="leaf" size={36} color="#FFFFFF" />
@@ -494,20 +496,6 @@ export function AuthFlowScreen() {
             )}
           </View>
         </View>
-
-        <TouchableOpacity
-          onPress={() => {
-            setServerInput(serverUrl);
-            setPingMsg('');
-            setServerModal(true);
-          }}
-          style={styles.serverBtn}
-        >
-          <Ionicons name="server-outline" size={16} color="#334155" />
-          <Text style={styles.serverBtnText} numberOfLines={1}>
-            Máy chủ: {serverUrl}
-          </Text>
-        </TouchableOpacity>
       </ScrollView>
 
       <KeyboardSafeModal

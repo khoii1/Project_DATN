@@ -2112,23 +2112,23 @@ function UsersSubView() {
 }
 
 function ProfileSubView() {
-  const { user, serverUrl, updateServerUrl, updateCurrentUser, showSuccess, showError } =
-    useApp();
+  const { user, updateCurrentUser, showSuccess, showError } = useApp();
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [curPass, setCurPass] = useState('');
   const [newPass, setNewPass] = useState('');
-  const [srvInput, setSrvInput] = useState(serverUrl);
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 95 : 0}
+      style={{ flex: 1, backgroundColor: '#F8FAFC' }}
+      behavior={Platform.OS === 'android' ? 'height' : undefined}
     >
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 150 }}
+        style={{ flex: 1, backgroundColor: '#F8FAFC' }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
       >
         <View style={styles.itemCard}>
           <Text style={styles.itemTitle}>Thông tin cá nhân</Text>
@@ -2155,7 +2155,7 @@ function ProfileSubView() {
               try {
                 const updated = await smartAgriApi.updateProfile(fullName, phone);
                 await updateCurrentUser(updated);
-                showSuccess('Đã lưu hồ sơ cá nhân');
+                showSuccess('Đã lưu hồ sơ cá nhân.');
               } catch (e) {
                 showError(e);
               }
@@ -2172,6 +2172,7 @@ function ProfileSubView() {
           <TextInput
             style={styles.input}
             secureTextEntry
+            textContentType="none"
             value={curPass}
             onChangeText={setCurPass}
             returnKeyType="done"
@@ -2181,6 +2182,7 @@ function ProfileSubView() {
           <TextInput
             style={styles.input}
             secureTextEntry
+            textContentType="none"
             value={newPass}
             onChangeText={setNewPass}
             returnKeyType="done"
@@ -2193,7 +2195,7 @@ function ProfileSubView() {
                 await smartAgriApi.changePassword(curPass, newPass);
                 setCurPass('');
                 setNewPass('');
-                showSuccess('Đổi mật khẩu thành công');
+                showSuccess('Đổi mật khẩu thành công.');
               } catch (e) {
                 showError(e);
               }
@@ -2201,29 +2203,6 @@ function ProfileSubView() {
             style={styles.outlineBtn}
           >
             <Text style={styles.outlineBtnText}>Cập nhật mật khẩu</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.itemCard}>
-          <Text style={styles.itemTitle}>Kết nối Máy chủ Backend</Text>
-          <Text style={styles.label}>Địa chỉ Server URL</Text>
-          <TextInput
-            style={styles.input}
-            value={srvInput}
-            onChangeText={setSrvInput}
-            autoCapitalize="none"
-            returnKeyType="done"
-            onSubmitEditing={() => Keyboard.dismiss()}
-          />
-          <TouchableOpacity
-            onPress={async () => {
-              Keyboard.dismiss();
-              await updateServerUrl(srvInput);
-              showSuccess('Đã cập nhật địa chỉ máy chủ');
-            }}
-            style={styles.outlineBtn}
-          >
-            <Text style={styles.outlineBtnText}>Lưu địa chỉ Máy chủ</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

@@ -88,7 +88,7 @@ export function SensorsScreen({
     void loadSensors(false);
     const timer = setInterval(() => {
       void loadSensors(true);
-    }, 2500);
+    }, 3500);
     return () => clearInterval(timer);
   }, [loadSensors]);
 
@@ -282,7 +282,7 @@ export function SensorsScreen({
     if (!selectedSensor) return;
     const timer = setInterval(() => {
       void loadHistory(selectedSensor, rangeKey, true);
-    }, 2500);
+    }, 3500);
     return () => clearInterval(timer);
   }, [selectedSensor, rangeKey, loadHistory]);
 

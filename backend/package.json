@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsc",
-    "start": "node dist/server.js",
-    "start:cloud": "node scripts/cloud-start.cjs",
+    "start": "node --max-old-space-size=320 dist/server.js",
+    "start:cloud": "node --max-old-space-size=320 scripts/cloud-start.cjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",

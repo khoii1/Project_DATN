@@ -19,6 +19,18 @@ const passwordResetStore = new Map<string, ResetTokenRecord>();
 const registerOtpStore = new Map<string, ResetTokenRecord>();
 const RESET_TTL_MS = 5 * 60 * 1000;
 
+function pruneExpiredOtps(): void {
+  const now = Date.now();
+  for (const [email, rec] of passwordResetStore.entries()) {
+    if (now > rec.expiresAt) passwordResetStore.delete(email);
+  }
+  for (const [email, rec] of registerOtpStore.entries()) {
+    if (now > rec.expiresAt) registerOtpStore.delete(email);
+  }
+}
+
+setInterval(pruneExpiredOtps, 10 * 60 * 1000).unref();
+
 function verifyRegisterOtp(email: string, otpCode: string): void {
   const record = registerOtpStore.get(email);
   if (!record || Date.now() > record.expiresAt) {

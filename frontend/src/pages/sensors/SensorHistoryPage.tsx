@@ -72,7 +72,7 @@ export function SensorHistoryPage() {
       activeController?.abort();
       activeController = new AbortController();
       void loadData(activeController.signal, true);
-    }, 3_000);
+    }, 4_000);
     return () => {
       window.clearInterval(timer);
       activeController?.abort();

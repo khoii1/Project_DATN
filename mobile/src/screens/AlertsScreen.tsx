@@ -81,6 +81,10 @@ export function AlertsScreen() {
 
   useEffect(() => {
     void loadData(false);
+    const timer = setInterval(() => {
+      void loadData(true);
+    }, 4000);
+    return () => clearInterval(timer);
   }, [loadData]);
 
   const handleAcknowledge = async (a: AlertModel) => {

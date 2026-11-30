@@ -9,7 +9,7 @@ export interface BucketPoint { epoch: bigint | number; value: number; min: numbe
 export const sensorReadingRepository = {
   async list(sensorId: string, options: HistoryOptions) {
     const where: Prisma.SensorReadingWhereInput = { sensorId, recordedAt: { gte: options.from, lte: options.to } };
-    const [items, total] = await prisma.$transaction([
+    const [items, total] = await Promise.all([
       prisma.sensorReading.findMany({ where, orderBy: { recordedAt: options.sort }, skip: (options.page - 1) * options.limit, take: options.limit }),
       prisma.sensorReading.count({ where }),
     ]);
@@ -17,7 +17,7 @@ export const sensorReadingRepository = {
   },
   statistics(sensorId: string, from: Date, to: Date) {
     const where = { sensorId, recordedAt: { gte: from, lte: to } };
-    return prisma.$transaction([
+    return Promise.all([
       prisma.sensorReading.aggregate({ where, _count: { _all: true }, _min: { value: true }, _max: { value: true }, _avg: { value: true } }),
       prisma.sensorReading.findFirst({ where, orderBy: { recordedAt: "desc" }, select: { value: true, recordedAt: true } }),
     ]);
@@ -45,26 +45,11 @@ export const sensorReadingRepository = {
   },
   async createMany(data: Array<{ sensorId: string; value: number; source: SensorReadingSource; recordedAt: Date }>) {
     if (data.length === 0) return [];
-    const existing = await prisma.sensorReading.findMany({
-      where: { OR: data.map((d) => ({ sensorId: d.sensorId, recordedAt: d.recordedAt })) },
-      select: { sensorId: true, recordedAt: true },
+    return prisma.sensorReading.createManyAndReturn({
+      data,
+      skipDuplicates: true,
+      select: { id: true, sensorId: true, value: true, recordedAt: true, receivedAt: true },
     });
-    const existingKeys = new Set(existing.map((e) => `${e.sensorId}|${e.recordedAt.getTime()}`));
-    const fresh = data.filter((d) => !existingKeys.has(`${d.sensorId}|${d.recordedAt.getTime()}`));
-    if (fresh.length === 0) return [];
-    const created: Array<{ id: string; sensorId: string; value: number; recordedAt: Date; receivedAt: Date }> = [];
-    for (const item of fresh) {
-      try {
-        const row = await prisma.sensorReading.create({
-          data: item,
-          select: { id: true, sensorId: true, value: true, recordedAt: true, receivedAt: true },
-        });
-        created.push(row);
-      } catch (err) {
-        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
-      }
-    }
-    return created;
   },
   latest(sensorId: string) { return prisma.sensorReading.findFirst({ where: { sensorId }, orderBy: { recordedAt: "desc" } }); },
   countAt(sensorIds: string[], recordedAt: Date) { return prisma.sensorReading.count({ where: { sensorId: { in: sensorIds }, recordedAt } }); },

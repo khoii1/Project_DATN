@@ -148,7 +148,7 @@ export function DashboardScreen({
     void loadLive(false);
     const timer = setInterval(() => {
       void loadLive(true);
-    }, 5000);
+    }, 2500);
     return () => clearInterval(timer);
   }, [loadLive]);
 

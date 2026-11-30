@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { InlineErrorCard, KeyboardSafeModal } from '../components/CommonUI';
 import { useApp } from '../context/AppContext';
-import { detectDefaultServerUrl, smartAgriApi } from '../services/api';
+import { CLOUD_SERVER_URL, smartAgriApi } from '../services/api';
 import { AppFormatters } from '../utils/formatters';
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -518,7 +518,7 @@ export function AuthFlowScreen() {
       >
         <View style={styles.presetWrap}>
           {[
-            ['Tự động theo Expo', detectDefaultServerUrl()],
+            ['Máy chủ Cloud (Render)', CLOUD_SERVER_URL],
             ['Hotspot KN (172.20.10.2)', 'http://172.20.10.2:5000'],
             ['Máy ảo Android', 'http://10.0.2.2:5000'],
             ['Localhost', 'http://localhost:5000'],
@@ -537,7 +537,7 @@ export function AuthFlowScreen() {
           style={styles.input}
           value={serverInput}
           onChangeText={setServerInput}
-          placeholder="http://172.20.10.2:5000"
+          placeholder={CLOUD_SERVER_URL}
           autoCapitalize="none"
           returnKeyType="done"
           onSubmitEditing={() => Keyboard.dismiss()}

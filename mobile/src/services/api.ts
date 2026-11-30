@@ -25,28 +25,14 @@ import type {
 } from '../types/models';
 import { AppFormatters } from '../utils/formatters';
 
+export const CLOUD_SERVER_URL = 'https://smart-agriculture-backend-snyk.onrender.com';
+
 export function detectDefaultServerUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (envUrl) {
     return envUrl.replace(/\/+$/, '').replace(/\/api$/, '');
   }
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.hostname) {
-      return `http://${window.location.hostname}:5000`;
-    }
-    return 'http://localhost:5000';
-  }
-  const hostUri =
-    Constants.expoConfig?.hostUri ||
-    (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
-      ?.manifest2?.extra?.expoGo?.debuggerHost;
-  if (hostUri && typeof hostUri === 'string') {
-    const host = hostUri.split(':')[0];
-    if (host && /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
-      return `http://${host}:5000`;
-    }
-  }
-  return 'http://172.20.10.2:5000';
+  return CLOUD_SERVER_URL;
 }
 
 export function normalizeServerUrl(raw: string): string {

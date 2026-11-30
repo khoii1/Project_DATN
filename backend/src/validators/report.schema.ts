@@ -24,6 +24,7 @@ export const alertReportQuerySchema = validRange({ ...rangeFields, severity: z.n
 export const reportExportQuerySchema = validRange({
   ...rangeFields,
   type: z.enum(['sensor-readings', 'alerts', 'device-commands', 'activity-logs']),
+  limit: z.coerce.number().int().min(10).max(5000).optional(),
 });
 
 export type ReportQuery = z.infer<typeof reportQuerySchema>;

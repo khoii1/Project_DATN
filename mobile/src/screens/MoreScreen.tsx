@@ -1656,6 +1656,7 @@ function ReportsSubView() {
         type,
         from: from.toISOString(),
         to: to.toISOString(),
+        limit: type === 'sensor-readings' ? 100 : undefined,
       });
       const content = csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`;
       const fileName = `bao-cao-${type}-${Date.now()}.csv`;

@@ -87,7 +87,8 @@ export const reportService = {
   async export(query: ReportExportQuery, actor: Actor) {
     const reportScope = await scope(query, actor); let content: string;
     if (query.type === 'sensor-readings') {
-      const rows = await reportRepository.exportSensorReadings(reportScope, MAX_EXPORT_ROWS + 1); ensureLimit(rows);
+      const takeLimit = query.limit ?? 500;
+      const rows = await reportRepository.exportSensorReadings(reportScope, takeLimit);
       content = csv(
         ['Thời gian đo (GMT+7)', 'Trang trại', 'Khu vực', 'Thiết bị', 'Mã cảm biến', 'Tên cảm biến', 'Loại cảm biến', 'Giá trị', 'Đơn vị', 'Nguồn dữ liệu', 'Thời gian lưu'],
         rows.map((r) => [r.recordedAt, r.sensor.device.zone.farm.name, r.sensor.device.zone.name, r.sensor.device.name, r.sensor.sensorCode, r.sensor.name, sensorTypeLabels[r.sensor.type] ?? r.sensor.type, r.value, ({ TEMP: '°C', AIR_HUMIDITY: '%', SOIL_MOISTURE: '%', LIGHT: 'lux' } as const)[r.sensor.type], sourceLabels[r.source] ?? r.source, r.receivedAt]),

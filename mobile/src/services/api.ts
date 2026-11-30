@@ -463,7 +463,7 @@ export const smartAgriApi = {
       automation,
     } satisfies ReportBundleModel;
   },
-  exportReportCsv(query: { type: string; from: string; to: string }) {
+  exportReportCsv(query: { type: string; from: string; to: string; limit?: number }) {
     return apiClient.request<string>('GET', '/reports/export', { query, rawText: true });
   },
 

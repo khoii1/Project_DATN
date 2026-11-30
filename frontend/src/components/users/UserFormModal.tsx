@@ -33,7 +33,7 @@ export function UserFormModal({ user, isSubmitting, error, onClose, onSubmit }: 
   const inputClass = "mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-800 focus:border-brand-500";
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
+    <div className="fixed inset-0 !m-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
       <form onSubmit={handleSubmit} className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><p className="text-xs font-bold uppercase tracking-wider text-brand-600">Quản lý tài khoản</p><h2 id="user-form-title" className="mt-1 text-xl font-bold text-slate-900">{user ? "Chỉnh sửa người dùng" : "Thêm người dùng"}</h2></div><button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Đóng"><X className="h-5 w-5" /></button></div>
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

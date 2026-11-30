@@ -137,8 +137,7 @@ export function RegisterPage() {
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white"><Leaf className="h-5 w-5" /></span>
             <span className="font-bold text-slate-900">Smart Agriculture</span>
           </div>
-          <p className="text-xs font-bold uppercase tracking-[.2em] text-brand-600">Tạo tài khoản mới</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Đăng ký tài khoản</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-slate-950">Đăng ký tài khoản</h2>
           <p className="mt-2 text-sm leading-6 text-slate-500">Điền thông tin bên dưới để truy cập hệ thống quản lý nông nghiệp thông minh.</p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
@@ -221,7 +220,7 @@ export function RegisterPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tenban@example.com"
+                  placeholder="tenban@gmail.com"
                   className={`h-11 w-full rounded-xl border bg-white pl-10 pr-4 text-sm text-slate-800 shadow-sm ${errors.email ? "border-red-400" : "border-slate-200 focus:border-brand-500"}`}
                 />
               </div>

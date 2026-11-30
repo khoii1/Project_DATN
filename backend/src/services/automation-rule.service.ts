@@ -8,6 +8,7 @@ import { SENSOR_TYPE_METADATA } from "../constants/sensor-metadata";
 import { AppError } from "../utils/app-error";
 import type { AutomationRuleListQuery, CreateAutomationRuleInput, UpdateAutomationRuleInput } from "../validators/automation-rule.schema";
 import { recordActivity } from "./activity-log.service";
+import { deviceCommandService } from "./device-command.service";
 import { farmAccessService, type ResourceActor } from "./farm-access.service";
 
 interface Actor extends ResourceActor { fullName: string }
@@ -35,6 +36,16 @@ export const automationRuleService = {
     const start = input.startThreshold ?? current.startThreshold; const stop = input.stopThreshold ?? current.stopThreshold; validateThresholds(start, stop); const enabling = !current.enabled && input.enabled === true; const disabling = current.enabled && input.enabled === false; if (enabling) await ensureEnabledAvailable(current.actuatorId, id);
     const data = input.enabled === true ? { ...input, lastEvaluatedAt: null, lastCommandAttemptAt: null, updatedAt: new Date() } : input;
     try { await prisma.automationRule.update({ where: { id }, data }); } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError(409, "Máy bơm đã có một quy tắc tự động đang bật"); throw error; }
+    if (disabling) {
+      const pendingOn = await prisma.deviceCommand.findFirst({ where: { actuatorId: current.actuatorId, status: "PENDING", command: "TURN_ON" } });
+      if (current.actuator.currentState === "ON" || pendingOn) {
+        try {
+          await deviceCommandService.issue(current.actuatorId, "TURN_OFF", actor, ipAddress);
+        } catch (err) {
+          console.warn("[Automation Disable] Không thể tự động tắt máy bơm:", err instanceof Error ? err.message : err);
+        }
+      }
+    }
     const updated = await automationRuleRepository.findAccessibleById(id, actor); const action = enabling ? ActivityAction.ENABLE_AUTOMATION_RULE : disabling ? ActivityAction.DISABLE_AUTOMATION_RULE : ActivityAction.UPDATE_AUTOMATION_RULE;
     await recordActivity({ userId: actor.id, farmId: current.sensor.device.zone.farmId, action, entityType: "AUTOMATION_RULE", entityId: id, description: `${actor.fullName} cập nhật quy tắc tưới tự động "${current.name}"`, ipAddress }); return present(updated!);
   },

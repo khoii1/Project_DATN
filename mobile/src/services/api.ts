@@ -25,7 +25,7 @@ import type {
 } from '../types/models';
 import { AppFormatters } from '../utils/formatters';
 
-export const CLOUD_SERVER_URL = 'https://smart-agriculture-backend-snyk.onrender.com';
+export const CLOUD_SERVER_URL = 'https://smart-agriculture-api-khoi-g9dza0c9aqdsebdj.eastasia-01.azurewebsites.net';
 
 export function detectDefaultServerUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();

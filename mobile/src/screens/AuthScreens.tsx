@@ -506,7 +506,7 @@ export function AuthFlowScreen() {
       >
         <View style={styles.presetWrap}>
           {[
-            ['Máy chủ Cloud (Render)', CLOUD_SERVER_URL],
+            ['Máy chủ Cloud (Azure)', CLOUD_SERVER_URL],
             ['Hotspot KN (172.20.10.2)', 'http://172.20.10.2:5000'],
             ['Máy ảo Android', 'http://10.0.2.2:5000'],
             ['Localhost', 'http://localhost:5000'],

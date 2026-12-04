@@ -9,7 +9,7 @@ export interface BucketPoint { epoch: bigint | number; value: number; min: numbe
 export const sensorReadingRepository = {
   async list(sensorId: string, options: HistoryOptions) {
     const where: Prisma.SensorReadingWhereInput = { sensorId, recordedAt: { gte: options.from, lte: options.to } };
-    const [items, total] = await Promise.all([
+    const [items, total] = await prisma.$transaction([
       prisma.sensorReading.findMany({ where, orderBy: { recordedAt: options.sort }, skip: (options.page - 1) * options.limit, take: options.limit }),
       prisma.sensorReading.count({ where }),
     ]);
@@ -17,7 +17,7 @@ export const sensorReadingRepository = {
   },
   statistics(sensorId: string, from: Date, to: Date) {
     const where = { sensorId, recordedAt: { gte: from, lte: to } };
-    return Promise.all([
+    return prisma.$transaction([
       prisma.sensorReading.aggregate({ where, _count: { _all: true }, _min: { value: true }, _max: { value: true }, _avg: { value: true } }),
       prisma.sensorReading.findFirst({ where, orderBy: { recordedAt: "desc" }, select: { value: true, recordedAt: true } }),
     ]);
@@ -30,26 +30,46 @@ export const sensorReadingRepository = {
   },
   bucketPoints(sensorId: string, from: Date, to: Date, bucketSeconds: number) {
     return prisma.$queryRaw<BucketPoint[]>(Prisma.sql`
-      SELECT (FLOOR(EXTRACT(EPOCH FROM recorded_at) / ${bucketSeconds})::BIGINT * ${bucketSeconds}::BIGINT) AS epoch,
-             AVG(value)::DOUBLE PRECISION AS value,
-             MIN(value)::DOUBLE PRECISION AS min,
-             MAX(value)::DOUBLE PRECISION AS max,
-             COUNT(*)::BIGINT AS count
-      FROM sensor_readings
-      WHERE sensor_id = ${sensorId}
-        AND recorded_at >= ${from}
-        AND recorded_at <= ${to}
-      GROUP BY 1
-      ORDER BY 1 ASC
+      SELECT b.epoch AS epoch,
+             CAST(AVG(b.value) AS FLOAT) AS value,
+             CAST(MIN(b.value) AS FLOAT) AS min,
+             CAST(MAX(b.value) AS FLOAT) AS max,
+             COUNT_BIG(*) AS count
+      FROM (
+        SELECT (DATEDIFF_BIG(SECOND, '1970-01-01T00:00:00', recorded_at) / CAST(${bucketSeconds} AS BIGINT)) * CAST(${bucketSeconds} AS BIGINT) AS epoch,
+               value
+        FROM sensor_readings
+        WHERE sensor_id = ${sensorId}
+          AND recorded_at >= ${from}
+          AND recorded_at <= ${to}
+      ) AS b
+      GROUP BY b.epoch
+      ORDER BY b.epoch ASC
     `);
   },
   async createMany(data: Array<{ sensorId: string; value: number; source: SensorReadingSource; recordedAt: Date }>) {
     if (data.length === 0) return [];
-    return prisma.sensorReading.createManyAndReturn({
-      data,
-      skipDuplicates: true,
-      select: { id: true, sensorId: true, value: true, recordedAt: true, receivedAt: true },
+    const existing = await prisma.sensorReading.findMany({
+      where: { OR: data.map((d) => ({ sensorId: d.sensorId, recordedAt: d.recordedAt })) },
+      select: { sensorId: true, recordedAt: true },
     });
+    const existingKeys = new Set(existing.map((e) => `${e.sensorId}|${e.recordedAt.getTime()}`));
+    const fresh = data.filter((d) => !existingKeys.has(`${d.sensorId}|${d.recordedAt.getTime()}`));
+    if (fresh.length === 0) return [];
+    const results = await Promise.all(
+      fresh.map(async (item) => {
+        try {
+          return await prisma.sensorReading.create({
+            data: item,
+            select: { id: true, sensorId: true, value: true, recordedAt: true, receivedAt: true },
+          });
+        } catch (err) {
+          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return null;
+          throw err;
+        }
+      })
+    );
+    return results.filter((row): row is NonNullable<typeof row> => row !== null);
   },
   latest(sensorId: string) { return prisma.sensorReading.findFirst({ where: { sensorId }, orderBy: { recordedAt: "desc" } }); },
   countAt(sensorIds: string[], recordedAt: Date) { return prisma.sensorReading.count({ where: { sensorId: { in: sensorIds }, recordedAt } }); },

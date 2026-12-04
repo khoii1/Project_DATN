@@ -19,7 +19,7 @@ async function bootstrapAndStart() {
       if (syncedCount < 3) {
         needsSeed = true;
       } else {
-        console.log("[Cloud Boot] Cơ sở dữ liệu Supabase đã sẵn sàng, bỏ qua prisma db push để tiết kiệm RAM.");
+        console.log("[Cloud Boot] Cơ sở dữ liệu SQL Server đã sẵn sàng, bỏ qua prisma db push để tiết kiệm RAM.");
       }
     } catch {
       needsPush = true;
@@ -32,7 +32,7 @@ async function bootstrapAndStart() {
   }
 
   if (needsPush) {
-    console.log("[Cloud Boot] Đang đồng bộ cấu trúc bảng dữ liệu lên PostgreSQL (Supabase)...");
+    console.log("[Cloud Boot] Đang đồng bộ cấu trúc bảng dữ liệu lên SQL Server...");
     try {
       execSync("npx prisma db push --skip-generate --accept-data-loss", {
         stdio: "inherit",

@@ -249,7 +249,8 @@ export function PumpControlCard({
 
   const canTurnOn =
     isOperational && isOnline && actuator.currentState === 'OFF' && !busy && !isPendingOn;
-  const canTurnOff = isOperational && isOnline && !busy;
+  const canTurnOff =
+    isOperational && isOnline && (actuator.currentState !== 'OFF' || isPendingOn) && !busy;
 
   const zoneName = actuator.device?.zone?.name ?? '';
   const deviceName = actuator.device?.name ?? '';

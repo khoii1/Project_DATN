@@ -59,7 +59,7 @@ export function pumpPresentation(actuator: Actuator) {
   return {
     state, pending, available,
     canOn: available && actuator.canControl && state === "OFF" && !pending,
-    // OFF can supersede pending ON; it never asserts physical state until a valid report.
-    canOff: available && actuator.canControl && !(pending && actuator.latestCommand?.command === "TURN_OFF"),
+    // Disable OFF when confirmed OFF (unless cancelling a pending ON); still allow emergency OFF on UNKNOWN.
+    canOff: available && actuator.canControl && (state !== "OFF" || (pending && actuator.latestCommand?.command === "TURN_ON")) && !(pending && actuator.latestCommand?.command === "TURN_OFF"),
   };
 }

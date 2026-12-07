@@ -221,6 +221,38 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
   };
 }
 
+async function discoverFlashModels(apiKey: string): Promise<string[]> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        { signal: controller.signal }
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+      };
+      return (data.models ?? [])
+        .filter(
+          (m) =>
+            m.name &&
+            m.supportedGenerationMethods?.includes("generateContent") &&
+            /gemini/i.test(m.name) &&
+            /flash/i.test(m.name) &&
+            !/image|tts|audio|live|thinking/i.test(m.name)
+        )
+        .map((m) => m.name!.replace(/^models\//, ""))
+        .slice(0, 6);
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch {
+    return [];
+  }
+}
+
 async function callGemini(
   systemInstruction: string,
   userPrompt: string,
@@ -233,10 +265,25 @@ async function callGemini(
     );
   }
 
-  const candidateModels = [...new Set([env.geminiModel, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))];
+  const baseCandidates = [
+    env.geminiModel,
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-2.0-flash-lite",
+    "gemini-2.0-flash",
+  ].filter(Boolean);
+
+  const tried = new Set<string>();
+  const queue = [...new Set(baseCandidates)];
+  let discovered = false;
   let lastError: AppError | null = null;
 
-  for (const model of candidateModels) {
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    if (tried.has(model)) continue;
+    tried.add(model);
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25_000);
     try {
@@ -256,12 +303,23 @@ async function callGemini(
       });
 
       if (!response.ok) {
-        if (response.status === 404 || response.status === 503) {
-          lastError = new AppError(503, "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây.");
+        const errBody = await response.text().catch(() => "");
+        console.warn(`[AI] Gemini model=${model} status=${response.status} body=${errBody.slice(0, 220)}`);
+        if (response.status === 404 || response.status === 503 || response.status === 429) {
+          lastError = new AppError(
+            response.status === 429 ? 429 : 503,
+            response.status === 429
+              ? "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau 30 giây."
+              : "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây."
+          );
+          if (queue.length === 0 && !discovered) {
+            discovered = true;
+            const dynamicModels = await discoverFlashModels(env.geminiApiKey);
+            for (const dm of dynamicModels) {
+              if (!tried.has(dm)) queue.push(dm);
+            }
+          }
           continue;
-        }
-        if (response.status === 429) {
-          throw new AppError(429, "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau 30 giây.");
         }
         if (response.status === 400 || response.status === 401 || response.status === 403) {
           throw new AppError(502, "Khóa GEMINI_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
@@ -280,7 +338,7 @@ async function callGemini(
       return { text, model };
     } catch (err) {
       if (err instanceof AppError) {
-        if (err.statusCode === 429 || err.statusCode === 502) throw err;
+        if (err.statusCode === 502) throw err;
         lastError = err;
         continue;
       }

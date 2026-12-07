@@ -103,4 +103,6 @@ export const env = {
   emailSenderName: (process.env.EMAIL_SENDER_NAME ?? "Smart Agriculture IoT").trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY ?? "").trim(),
   geminiModel: (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim(),
+  groqApiKey: (process.env.GROQ_API_KEY ?? "").trim(),
+  groqModel: (process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile").trim(),
 } as const;

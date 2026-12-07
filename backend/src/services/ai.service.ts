@@ -253,6 +253,98 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
   }
 }
 
+async function callGroq(
+  systemInstruction: string,
+  userPrompt: string,
+  options: { jsonMode?: boolean; temperature?: number } = {}
+): Promise<{ text: string; model: string }> {
+  const candidates = [...new Set([env.groqModel, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"].filter(Boolean))];
+  let lastError: AppError | null = null;
+
+  for (const model of candidates) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.groqApiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          temperature: options.temperature ?? 0.35,
+          ...(options.jsonMode ? { response_format: { type: "json_object" } } : {}),
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => "");
+        console.warn(`[AI] Groq model=${model} status=${response.status} body=${errBody.slice(0, 220)}`);
+        if (response.status === 404 || response.status === 503) {
+          lastError = new AppError(503, "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây.");
+          continue;
+        }
+        if (response.status === 429) {
+          lastError = new AppError(429, "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau ít giây.");
+          continue;
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw new AppError(502, "Khóa GROQ_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
+        }
+        throw new AppError(502, "Không thể kết nối tới dịch vụ AI vào lúc này.");
+      }
+
+      const payload = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = payload.choices?.[0]?.message?.content?.trim();
+      if (!text) {
+        lastError = new AppError(502, "Trợ lý AI không trả về nội dung, vui lòng thử lại.");
+        continue;
+      }
+      return { text, model };
+    } catch (err) {
+      if (err instanceof AppError) {
+        if (err.statusCode === 502) throw err;
+        lastError = err;
+        continue;
+      }
+      if ((err as { name?: string })?.name === "AbortError") {
+        lastError = new AppError(504, "Trợ lý AI phản hồi quá chậm, vui lòng thử lại.");
+        continue;
+      }
+      lastError = new AppError(502, "Không thể kết nối tới dịch vụ AI, vui lòng thử lại sau.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw lastError ?? new AppError(502, "Không thể kết nối tới dịch vụ AI.");
+}
+
+async function callAiProvider(
+  systemInstruction: string,
+  userPrompt: string,
+  options: { jsonMode?: boolean; temperature?: number } = {}
+): Promise<{ text: string; model: string }> {
+  if (env.groqApiKey) {
+    return callGroq(systemInstruction, userPrompt, options);
+  }
+  if (env.geminiApiKey) {
+    return callGemini(systemInstruction, userPrompt, options);
+  }
+  throw new AppError(
+    503,
+    "Trợ lý AI chưa được kích hoạt (chưa cấu hình GROQ_API_KEY hoặc GEMINI_API_KEY trên máy chủ)."
+  );
+}
+
 async function callGemini(
   systemInstruction: string,
   userPrompt: string,
@@ -322,6 +414,12 @@ async function callGemini(
           continue;
         }
         if (response.status === 400 || response.status === 401 || response.status === 403) {
+          if (/location is not supported/i.test(errBody)) {
+            throw new AppError(
+              502,
+              "Google Gemini chưa hỗ trợ vùng máy chủ Azure East Asia (Hồng Kông). Vui lòng cấu hình GROQ_API_KEY miễn phí để dùng trợ lý AI."
+            );
+          }
           throw new AppError(502, "Khóa GEMINI_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
         }
         throw new AppError(502, "Không thể kết nối tới dịch vụ AI vào lúc này.");
@@ -403,7 +501,7 @@ export const aiService = {
       "Trả về DUY NHẤT một đối tượng JSON hợp lệ (không thêm markdown) theo cấu trúc:\n" +
       '{"status":"GOOD|WARNING|CRITICAL","headline":"tiêu đề ngắn 6-12 từ","summary":"nhận xét tổng quan 2-3 câu nêu rõ các chỉ số thực tế","irrigationAdvice":"đề xuất cụ thể ngưỡng bật/tắt tưới phù hợp với loại cây hiện tại trong 1-2 câu","recommendations":["khuyến nghị 1","khuyến nghị 2","khuyến nghị 3"]}';
 
-    const { text, model } = await callGemini(systemInstruction, context.promptText, {
+    const { text, model } = await callAiProvider(systemInstruction, context.promptText, {
       jsonMode: true,
       temperature: 0.3,
     });
@@ -459,7 +557,7 @@ export const aiService = {
 
     const prompt = `Dữ liệu thực tế của khu vực:\n${context.promptText}${historyText}\n\nCâu hỏi của người dùng: ${question}`;
 
-    const { text, model } = await callGemini(systemInstruction, prompt, {
+    const { text, model } = await callAiProvider(systemInstruction, prompt, {
       jsonMode: false,
       temperature: 0.4,
     });

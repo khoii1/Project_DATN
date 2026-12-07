@@ -9,6 +9,7 @@ import { SensorValueCard } from "../../components/sensors/SensorValueCard";
 import { StatCard } from "../../components/ui/StatCard";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { AiAdvisorCard } from "../../components/ai/AiAdvisorCard";
 import { getApiHealth } from "../../services/health.service";
 import { deviceService } from "../../services/device.service";
 import type { DeviceSummary } from "../../types/device";
@@ -175,6 +176,11 @@ export function DashboardPage() {
           <Link to="/irrigation" className="mt-4 block text-center text-xs font-bold text-brand-700 hover:underline">Mở trung tâm điều khiển tưới →</Link>
         </section>
       </div>
+
+      <AiAdvisorCard
+        zoneId={monitoredZoneId}
+        zoneName={zones.find((item) => item.id === monitoredZoneId)?.name}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,.8fr)]">
         <section className="surface-card min-w-0 p-5 sm:p-6">

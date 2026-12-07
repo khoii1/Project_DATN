@@ -17,6 +17,7 @@ import {
   StatTile,
   StatusBadge,
 } from '../components/CommonUI';
+import { AiAdvisorCard } from '../components/AiAdvisorCard';
 import { useApp } from '../context/AppContext';
 import { smartAgriApi } from '../services/api';
 import type {
@@ -362,6 +363,11 @@ export function DashboardScreen({
           />
         );
       })}
+
+      <AiAdvisorCard
+        zoneId={selectedZoneId}
+        zoneName={zones.find((z) => z.id === selectedZoneId)?.name}
+      />
 
       {recentAlerts.length > 0 && (
         <>

@@ -485,4 +485,36 @@ export const smartAgriApi = {
   listActivityLogs(query: Record<string, unknown> = { limit: 40 }) {
     return apiClient.request<PagedResult<ActivityLogModel>>('GET', '/activity-logs', { query });
   },
+
+  // AI ADVISOR
+  analyzeZoneAi(zoneId: string) {
+    return apiClient.request<{
+      status: 'GOOD' | 'WARNING' | 'CRITICAL';
+      headline: string;
+      summary: string;
+      irrigationAdvice: string;
+      recommendations: string[];
+      generatedAt: string;
+      model: string;
+      contextSummary: {
+        zoneId: string;
+        zoneName: string;
+        farmName: string;
+        cropNames: string[];
+        sensorCount: number;
+        openAlertCount: number;
+      };
+    }>('POST', '/ai/analyze-zone', { body: { zoneId } });
+  },
+  chatZoneAi(
+    zoneId: string,
+    question: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }>
+  ) {
+    return apiClient.request<{ answer: string; generatedAt: string; model: string }>(
+      'POST',
+      '/ai/chat',
+      { body: { zoneId, question, history: history.slice(-6) } }
+    );
+  },
 };

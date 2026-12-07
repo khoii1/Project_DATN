@@ -1,0 +1,415 @@
+import { prisma } from "../config/database";
+import { env } from "../config/env";
+import { SENSOR_TYPE_METADATA } from "../constants/sensor-metadata";
+import { AppError } from "../utils/app-error";
+import { farmAccessService, type ResourceActor } from "./farm-access.service";
+
+export type AiHealthStatus = "GOOD" | "WARNING" | "CRITICAL";
+
+export interface ZoneAiAnalysis {
+  status: AiHealthStatus;
+  headline: string;
+  summary: string;
+  irrigationAdvice: string;
+  recommendations: string[];
+  generatedAt: string;
+  model: string;
+  contextSummary: {
+    zoneId: string;
+    zoneName: string;
+    farmName: string;
+    cropNames: string[];
+    sensorCount: number;
+    openAlertCount: number;
+  };
+}
+
+export interface ZoneAiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ZoneAiChatResponse {
+  answer: string;
+  generatedAt: string;
+  model: string;
+}
+
+interface SensorSnapshot {
+  name: string;
+  type: string;
+  unit: string;
+  latestValue: number | null;
+  latestAt: string | null;
+  min24h: number | null;
+  avg24h: number | null;
+  max24h: number | null;
+  count24h: number;
+}
+
+interface ZoneContextBundle {
+  zoneId: string;
+  zoneName: string;
+  farmName: string;
+  cropNames: string[];
+  sensorCount: number;
+  openAlertCount: number;
+  promptText: string;
+}
+
+const SENSOR_LABELS: Record<string, string> = {
+  TEMP: "Nhiệt độ không khí",
+  HUMIDITY: "Độ ẩm không khí",
+  LIGHT: "Cường độ ánh sáng",
+  SOIL_MOISTURE: "Độ ẩm đất",
+};
+
+const CROP_STATUS_LABELS: Record<string, string> = {
+  PLANNED: "Dự kiến trồng",
+  GROWING: "Đang sinh trưởng",
+  HARVESTED: "Đã thu hoạch",
+  FAILED: "Gặp sự cố",
+};
+
+function round1(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  return Math.round(value * 10) / 10;
+}
+
+async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<ZoneContextBundle> {
+  await farmAccessService.assertZoneReadable(zoneId, actor);
+
+  const zone = await prisma.zone.findUnique({
+    where: { id: zoneId },
+    include: {
+      farm: { select: { name: true, address: true } },
+      crops: {
+        orderBy: { createdAt: "desc" },
+        select: { name: true, variety: true, status: true },
+      },
+      devices: {
+        include: {
+          sensors: {
+            where: { status: "ACTIVE" },
+            orderBy: { type: "asc" },
+          },
+          actuators: {
+            orderBy: { name: "asc" },
+            include: {
+              automationRules: {
+                select: { name: true, enabled: true, startThreshold: true, stopThreshold: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!zone) {
+    throw new AppError(404, "Không tìm thấy khu vực");
+  }
+
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const allSensors = zone.devices.flatMap((d) => d.sensors);
+  const allSensorIds = allSensors.map((s) => s.id);
+
+  const sensorSnapshots: SensorSnapshot[] = await Promise.all(
+    allSensors.map(async (sensor) => {
+      const [latest, stats] = await Promise.all([
+        prisma.sensorReading.findFirst({
+          where: { sensorId: sensor.id },
+          orderBy: { recordedAt: "desc" },
+          select: { value: true, recordedAt: true },
+        }),
+        prisma.sensorReading.aggregate({
+          where: { sensorId: sensor.id, recordedAt: { gte: since24h } },
+          _min: { value: true },
+          _avg: { value: true },
+          _max: { value: true },
+          _count: { _all: true },
+        }),
+      ]);
+      const meta = SENSOR_TYPE_METADATA[sensor.type as keyof typeof SENSOR_TYPE_METADATA];
+      return {
+        name: sensor.name || SENSOR_LABELS[sensor.type] || sensor.type,
+        type: sensor.type,
+        unit: meta?.unit ?? "",
+        latestValue: round1(latest?.value ?? null),
+        latestAt: latest?.recordedAt ? latest.recordedAt.toISOString() : null,
+        min24h: round1(stats._min.value),
+        avg24h: round1(stats._avg.value),
+        max24h: round1(stats._max.value),
+        count24h: stats._count._all,
+      };
+    })
+  );
+
+  const openAlerts =
+    allSensorIds.length > 0
+      ? await prisma.alert.findMany({
+          where: { sensorId: { in: allSensorIds }, status: { in: ["OPEN", "ACKNOWLEDGED"] } },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: { title: true, severitySnapshot: true, triggerValue: true, unitSnapshot: true, status: true },
+        })
+      : [];
+
+  const cropLines =
+    zone.crops.length > 0
+      ? zone.crops.map(
+          (c) => `- ${c.name}${c.variety ? ` (${c.variety})` : ""}: ${CROP_STATUS_LABELS[c.status] ?? c.status}`
+        )
+      : ["- Chưa khai báo loại cây trồng cụ thể"];
+
+  const deviceLines =
+    zone.devices.length > 0
+      ? zone.devices.map((d) => `- ${d.name} (${d.deviceCode}): ${d.connectionStatus}`)
+      : ["- Chưa gắn thiết bị IoT"];
+
+  const sensorLines =
+    sensorSnapshots.length > 0
+      ? sensorSnapshots.map((s) => {
+          const current = s.latestValue !== null ? `${s.latestValue} ${s.unit}` : "Chưa có dữ liệu";
+          const stats24 =
+            s.count24h > 0
+              ? `24h qua: thấp nhất ${s.min24h}, trung bình ${s.avg24h}, cao nhất ${s.max24h} ${s.unit} (${s.count24h} mẫu)`
+              : "chưa có mẫu đo trong 24h qua";
+          return `- ${s.name}: hiện tại ${current} (${stats24})`;
+        })
+      : ["- Chưa có cảm biến hoạt động"];
+
+  const pumpLines = zone.devices.flatMap((d) =>
+    d.actuators.map((a) => {
+      const ruleText =
+        a.automationRules.length > 0
+          ? a.automationRules
+              .map(
+                (r) =>
+                  `Luật "${r.name}" (${r.enabled ? "Đang bật" : "Đang tắt"}: bật khi < ${r.startThreshold}%, tắt khi >= ${r.stopThreshold}%)`
+              )
+              .join("; ")
+          : "Chưa cài luật tự động";
+      return `- ${a.name} (${a.actuatorCode}): trạng thái hiện tại ${a.currentState}. ${ruleText}`;
+    })
+  );
+
+  const alertLines =
+    openAlerts.length > 0
+      ? openAlerts.map((a) => `- [${a.severitySnapshot}] ${a.title} (giá trị ${a.triggerValue} ${a.unitSnapshot}, trạng thái ${a.status})`)
+      : ["- Không có cảnh báo nào đang mở"];
+
+  const promptText = [
+    `Trang trại: ${zone.farm.name}${zone.farm.address ? ` (${zone.farm.address})` : ""}`,
+    `Khu vực: ${zone.name}${zone.areaHectares ? ` - diện tích ${zone.areaHectares} ha` : ""}`,
+    `Thời điểm phân tích (UTC): ${new Date().toISOString()}`,
+    `Cây trồng:\n${cropLines.join("\n")}`,
+    `Thiết bị IoT:\n${deviceLines.join("\n")}`,
+    `Số liệu cảm biến thực tế:\n${sensorLines.join("\n")}`,
+    `Hệ thống tưới & luật tự động:\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
+    `Cảnh báo đang mở:\n${alertLines.join("\n")}`,
+  ].join("\n\n");
+
+  return {
+    zoneId: zone.id,
+    zoneName: zone.name,
+    farmName: zone.farm.name,
+    cropNames: zone.crops.map((c) => c.name),
+    sensorCount: sensorSnapshots.length,
+    openAlertCount: openAlerts.length,
+    promptText,
+  };
+}
+
+async function callGemini(
+  systemInstruction: string,
+  userPrompt: string,
+  options: { jsonMode?: boolean; temperature?: number } = {}
+): Promise<{ text: string; model: string }> {
+  if (!env.geminiApiKey) {
+    throw new AppError(
+      503,
+      "Trợ lý AI chưa được kích hoạt (chưa cấu hình GEMINI_API_KEY trên máy chủ)."
+    );
+  }
+
+  const candidateModels = [...new Set([env.geminiModel, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))];
+  let lastError: AppError | null = null;
+
+  for (const model of candidateModels) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: options.temperature ?? 0.35,
+            ...(options.jsonMode ? { responseMimeType: "application/json" } : {}),
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 503) {
+          lastError = new AppError(503, "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây.");
+          continue;
+        }
+        if (response.status === 429) {
+          throw new AppError(429, "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau 30 giây.");
+        }
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          throw new AppError(502, "Khóa GEMINI_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
+        }
+        throw new AppError(502, "Không thể kết nối tới dịch vụ AI vào lúc này.");
+      }
+
+      const payload = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
+      if (!text) {
+        lastError = new AppError(502, "Trợ lý AI không trả về nội dung, vui lòng thử lại.");
+        continue;
+      }
+      return { text, model };
+    } catch (err) {
+      if (err instanceof AppError) {
+        if (err.statusCode === 429 || err.statusCode === 502) throw err;
+        lastError = err;
+        continue;
+      }
+      if ((err as { name?: string })?.name === "AbortError") {
+        lastError = new AppError(504, "Trợ lý AI phản hồi quá chậm, vui lòng thử lại.");
+        continue;
+      }
+      lastError = new AppError(502, "Không thể kết nối tới dịch vụ AI, vui lòng thử lại sau.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw lastError ?? new AppError(502, "Không thể kết nối tới dịch vụ AI.");
+}
+
+function parseAnalysisJson(raw: string): Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary"> {
+  const cleaned = raw
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const parsed = JSON.parse(cleaned) as Partial<{
+    status: string;
+    headline: string;
+    summary: string;
+    irrigationAdvice: string;
+    recommendations: unknown[];
+  }>;
+
+  const status: AiHealthStatus =
+    parsed.status === "CRITICAL" || parsed.status === "WARNING" || parsed.status === "GOOD"
+      ? parsed.status
+      : "WARNING";
+
+  const recommendations = Array.isArray(parsed.recommendations)
+    ? parsed.recommendations.map((item) => String(item).trim()).filter(Boolean).slice(0, 5)
+    : [];
+
+  return {
+    status,
+    headline: String(parsed.headline ?? "Đánh giá môi trường khu vực").trim(),
+    summary: String(parsed.summary ?? "Đã hoàn tất phân tích dựa trên dữ liệu cảm biến hiện tại.").trim(),
+    irrigationAdvice: String(
+      parsed.irrigationAdvice ?? "Tiếp tục theo dõi độ ẩm đất và giữ ngưỡng tưới tự động phù hợp với cây trồng."
+    ).trim(),
+    recommendations:
+      recommendations.length > 0
+        ? recommendations
+        : ["Theo dõi thường xuyên độ ẩm đất và nhiệt độ khu vực trong khung giờ nắng cao điểm."],
+  };
+}
+
+export const aiService = {
+  async analyzeZone(zoneId: string, actor: ResourceActor): Promise<ZoneAiAnalysis> {
+    const context = await buildZoneContext(zoneId, actor);
+
+    const systemInstruction =
+      "Bạn là kỹ sư nông nghiệp thông minh tư vấn cho nông dân Việt Nam. " +
+      "Chỉ dựa vào số liệu thực tế được cung cấp (không bịa số liệu). " +
+      "Trả về DUY NHẤT một đối tượng JSON hợp lệ (không thêm markdown) theo cấu trúc:\n" +
+      '{"status":"GOOD|WARNING|CRITICAL","headline":"tiêu đề ngắn 6-12 từ","summary":"nhận xét tổng quan 2-3 câu nêu rõ các chỉ số thực tế","irrigationAdvice":"đề xuất cụ thể ngưỡng bật/tắt tưới phù hợp với loại cây hiện tại trong 1-2 câu","recommendations":["khuyến nghị 1","khuyến nghị 2","khuyến nghị 3"]}';
+
+    const { text, model } = await callGemini(systemInstruction, context.promptText, {
+      jsonMode: true,
+      temperature: 0.3,
+    });
+
+    let structured: Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary">;
+    try {
+      structured = parseAnalysisJson(text);
+    } catch {
+      structured = {
+        status: "WARNING",
+        headline: "Kết quả phân tích môi trường khu vực",
+        summary: text.slice(0, 500),
+        irrigationAdvice: "Kiểm tra lại độ ẩm đất hiện tại để điều chỉnh ngưỡng bật/tắt máy bơm phù hợp.",
+        recommendations: ["Theo dõi tiếp diễn biến cảm biến trong 24 giờ tới."],
+      };
+    }
+
+    return {
+      ...structured,
+      generatedAt: new Date().toISOString(),
+      model,
+      contextSummary: {
+        zoneId: context.zoneId,
+        zoneName: context.zoneName,
+        farmName: context.farmName,
+        cropNames: context.cropNames,
+        sensorCount: context.sensorCount,
+        openAlertCount: context.openAlertCount,
+      },
+    };
+  },
+
+  async chatZone(
+    zoneId: string,
+    question: string,
+    history: ZoneAiChatMessage[] | undefined,
+    actor: ResourceActor
+  ): Promise<ZoneAiChatResponse> {
+    const context = await buildZoneContext(zoneId, actor);
+
+    const systemInstruction =
+      "Bạn là trợ lý kỹ thuật nông nghiệp thông minh trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 5-6 câu, dễ hiểu cho chủ trang trại). " +
+      "Luôn căn cứ vào số liệu cảm biến, cây trồng, cảnh báo và cấu hình tưới thực tế của khu vực được cung cấp dưới đây. " +
+      "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";
+
+    const historyText =
+      history && history.length > 0
+        ? `\n\nLịch sử hội thoại gần đây:\n${history
+            .slice(-6)
+            .map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content}`)
+            .join("\n")}`
+        : "";
+
+    const prompt = `Dữ liệu thực tế của khu vực:\n${context.promptText}${historyText}\n\nCâu hỏi của người dùng: ${question}`;
+
+    const { text, model } = await callGemini(systemInstruction, prompt, {
+      jsonMode: false,
+      temperature: 0.4,
+    });
+
+    return {
+      answer: text,
+      generatedAt: new Date().toISOString(),
+      model,
+    };
+  },
+};

@@ -16,6 +16,7 @@ import { reportRouter } from './report.route';
 import { activityLogRouter } from './activity-log.route';
 import { shadowPreviewRouter } from "./shadow-preview.route";
 import { liveEvidenceRouter } from "./live-evidence.route";
+import { aiRouter } from "./ai.route";
 
 export const apiRouter = Router();
 
@@ -36,3 +37,4 @@ apiRouter.use('/reports', reportRouter);
 apiRouter.use('/activity-logs', activityLogRouter);
 apiRouter.use("/shadow-preview", shadowPreviewRouter);
 apiRouter.use("/live-evidence", liveEvidenceRouter);
+apiRouter.use("/ai", aiRouter);

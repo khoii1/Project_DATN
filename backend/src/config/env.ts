@@ -101,4 +101,6 @@ export const env = {
   emailWebhookUrl: (process.env.EMAIL_WEBHOOK_URL ?? "").trim(),
   emailWebhookSecret: (process.env.EMAIL_WEBHOOK_SECRET ?? "").trim(),
   emailSenderName: (process.env.EMAIL_SENDER_NAME ?? "Smart Agriculture IoT").trim(),
+  geminiApiKey: (process.env.GEMINI_API_KEY ?? "").trim(),
+  geminiModel: (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim(),
 } as const;

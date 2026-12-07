@@ -253,6 +253,75 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
   }
 }
 
+async function postToAiEndpoint(
+  provider: "groq" | "gemini",
+  apiKey: string,
+  model: string,
+  systemInstruction: string,
+  userPrompt: string,
+  options: { jsonMode?: boolean; temperature?: number },
+  signal: AbortSignal
+): Promise<Response> {
+  if (env.aiRelayUrl) {
+    try {
+      const relayRes = await fetch(env.aiRelayUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({
+          provider,
+          apiKey,
+          model,
+          systemInstruction,
+          userPrompt,
+          jsonMode: Boolean(options.jsonMode),
+          temperature: options.temperature ?? 0.35,
+        }),
+      });
+      if (relayRes.status !== 404) {
+        return relayRes;
+      }
+    } catch {
+      // Fall through to direct request if relay is unreachable
+    }
+  }
+
+  if (provider === "groq") {
+    return fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal,
+      body: JSON.stringify({
+        model,
+        temperature: options.temperature ?? 0.35,
+        ...(options.jsonMode ? { response_format: { type: "json_object" } } : {}),
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+    });
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        temperature: options.temperature ?? 0.35,
+        ...(options.jsonMode ? { responseMimeType: "application/json" } : {}),
+      },
+    }),
+  });
+}
+
 async function callGroq(
   systemInstruction: string,
   userPrompt: string,
@@ -265,23 +334,15 @@ async function callGroq(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25_000);
     try {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${env.groqApiKey}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          temperature: options.temperature ?? 0.35,
-          ...(options.jsonMode ? { response_format: { type: "json_object" } } : {}),
-          messages: [
-            { role: "system", content: systemInstruction },
-            { role: "user", content: userPrompt },
-          ],
-        }),
-      });
+      const response = await postToAiEndpoint(
+        "groq",
+        env.groqApiKey,
+        model,
+        systemInstruction,
+        userPrompt,
+        options,
+        controller.signal
+      );
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => "");
@@ -333,12 +394,19 @@ async function callAiProvider(
   userPrompt: string,
   options: { jsonMode?: boolean; temperature?: number } = {}
 ): Promise<{ text: string; model: string }> {
+  let groqError: unknown = null;
   if (env.groqApiKey) {
-    return callGroq(systemInstruction, userPrompt, options);
+    try {
+      return await callGroq(systemInstruction, userPrompt, options);
+    } catch (err) {
+      groqError = err;
+      if (!env.geminiApiKey) throw err;
+    }
   }
   if (env.geminiApiKey) {
     return callGemini(systemInstruction, userPrompt, options);
   }
+  if (groqError) throw groqError;
   throw new AppError(
     503,
     "Trợ lý AI chưa được kích hoạt (chưa cấu hình GROQ_API_KEY hoặc GEMINI_API_KEY trên máy chủ)."
@@ -379,20 +447,15 @@ async function callGemini(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25_000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: options.temperature ?? 0.35,
-            ...(options.jsonMode ? { responseMimeType: "application/json" } : {}),
-          },
-        }),
-      });
+      const response = await postToAiEndpoint(
+        "gemini",
+        env.geminiApiKey,
+        model,
+        systemInstruction,
+        userPrompt,
+        options,
+        controller.signal
+      );
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => "");

@@ -39,7 +39,6 @@ export default async function handler(req, res) {
         temperature: typeof temperature === "number" ? temperature : 0.3,
         maxOutputTokens: 500,
         ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-        ...(safeModel.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       };
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent`;
       const upstream = await fetch(endpoint, {

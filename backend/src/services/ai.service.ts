@@ -533,13 +533,7 @@ async function callGemini(
           continue;
         }
         if (response.status === 400 || response.status === 401 || response.status === 403) {
-          if (/location is not supported/i.test(errBody)) {
-            throw new AppError(
-              502,
-              "Google Gemini chưa hỗ trợ vùng máy chủ Azure East Asia (Hồng Kông). Vui lòng cấu hình GROQ_API_KEY miễn phí để dùng trợ lý AI."
-            );
-          }
-          throw new AppError(502, "Khóa GEMINI_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
+          throw new AppError(502, `Gemini ${model} HTTP ${response.status}: ${errBody.slice(0, 160)}`);
         }
         throw new AppError(502, "Không thể kết nối tới dịch vụ AI vào lúc này.");
       }

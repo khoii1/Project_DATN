@@ -369,7 +369,10 @@ async function postToAiEndpoint(
     });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const isVertexExpress = apiKey.startsWith("AQ.");
+  const url = isVertexExpress
+    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

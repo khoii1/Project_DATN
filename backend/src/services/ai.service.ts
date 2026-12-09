@@ -411,17 +411,17 @@ async function callGroq(
         const errBody = await response.text().catch(() => "");
         console.warn(`[AI] Groq model=${model} status=${response.status} body=${errBody.slice(0, 220)}`);
         if (response.status === 404 || response.status === 503) {
-          lastError = new AppError(503, "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây.");
+          lastError = new AppError(503, `Groq ${model} HTTP ${response.status}: ${errBody.slice(0, 120)}`);
           continue;
         }
         if (response.status === 429) {
-          lastError = new AppError(429, "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau ít giây.");
+          lastError = new AppError(429, `Groq ${model} HTTP 429: ${errBody.slice(0, 120)}`);
           continue;
         }
         if (response.status === 401 || response.status === 403) {
-          throw new AppError(502, "Khóa GROQ_API_KEY không hợp lệ hoặc chưa có quyền truy cập.");
+          throw new AppError(502, `Groq HTTP ${response.status}: ${errBody.slice(0, 120)}`);
         }
-        throw new AppError(502, "Không thể kết nối tới dịch vụ AI vào lúc này.");
+        throw new AppError(502, `Groq ${model} HTTP ${response.status}: ${errBody.slice(0, 120)}`);
       }
 
       const payload = (await response.json()) as {
@@ -467,7 +467,13 @@ async function callAiProvider(
     }
   }
   if (env.geminiApiKey) {
-    return callGemini(systemInstruction, userPrompt, options);
+    try {
+      return await callGemini(systemInstruction, userPrompt, options);
+    } catch (gemErr) {
+      const gMsg = groqError instanceof Error ? groqError.message : String(groqError ?? "no-groq-key");
+      const mMsg = gemErr instanceof Error ? gemErr.message : String(gemErr);
+      throw new AppError(503, `groq=[${gMsg}] | gemini=[${mMsg}]`);
+    }
   }
   if (groqError) throw groqError;
   throw new AppError(
@@ -958,7 +964,8 @@ export const aiService = {
         answer: buildFallbackChatAnswer(context, question),
         generatedAt: new Date().toISOString(),
         model: "smart-agronomist-engine",
-      };
+        debugReason: err instanceof Error ? err.message : String(err),
+      } as ZoneAiChatResponse;
     }
   },
 };

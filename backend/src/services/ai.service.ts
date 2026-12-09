@@ -498,12 +498,12 @@ async function callGemini(
   }
 
   const baseCandidates = [
+    "gemini-flash-latest",
     "gemini-2.5-flash-lite",
-    env.geminiModel,
     "gemini-2.5-flash",
   ].filter(Boolean);
 
-  const queue = [...new Set(baseCandidates)].slice(0, 2);
+  const queue = [...new Set(baseCandidates)];
   let lastError: AppError | null = null;
 
   for (const model of queue) {
@@ -526,9 +526,7 @@ async function callGemini(
         if (response.status === 404 || response.status === 503 || response.status === 429) {
           lastError = new AppError(
             response.status === 429 ? 429 : 503,
-            response.status === 429
-              ? "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau 30 giây."
-              : "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây."
+            `Gemini ${model} HTTP ${response.status}: ${errBody.slice(0, 140)}`
           );
           continue;
         }

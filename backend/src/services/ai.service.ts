@@ -485,6 +485,66 @@ async function callAiProvider(
   );
 }
 
+let cachedGeminiModels: string[] | null = null;
+
+async function resolveGeminiModels(apiKey: string): Promise<string[]> {
+  if (cachedGeminiModels && cachedGeminiModels.length > 0) {
+    return cachedGeminiModels;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6_000);
+  try {
+    let res: Response;
+    if (env.aiRelayUrl) {
+      res = await fetch(env.aiRelayUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ provider: "gemini-models", apiKey }),
+      });
+    } else {
+      res = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+        method: "GET",
+        headers: { "x-goog-api-key": apiKey },
+        signal: controller.signal,
+      });
+    }
+    if (res.ok) {
+      const data = (await res.json()) as {
+        models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+      };
+      const flashModels = (data.models ?? [])
+        .filter(
+          (m) =>
+            m.name &&
+            m.supportedGenerationMethods?.includes("generateContent") &&
+            /gemini/i.test(m.name) &&
+            /flash/i.test(m.name) &&
+            !/2\.5|2\.0|1\.5|image|tts|audio|live|robotics|computer-use/i.test(m.name)
+        )
+        .map((m) => m.name!.replace(/^models\//, ""))
+        .sort((a, b) => {
+          const aLite = /lite/i.test(a) ? 0 : 1;
+          const bLite = /lite/i.test(b) ? 0 : 1;
+          if (aLite !== bLite) return aLite - bLite;
+          return b.localeCompare(a);
+        })
+        .slice(0, 3);
+      if (flashModels.length > 0) {
+        cachedGeminiModels = flashModels;
+        return flashModels;
+      }
+    }
+  } catch {
+    // Fall back to static list below
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  return ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"];
+}
+
 async function callGemini(
   systemInstruction: string,
   userPrompt: string,
@@ -497,13 +557,7 @@ async function callGemini(
     );
   }
 
-  const baseCandidates = [
-    "gemini-flash-latest",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-  ].filter(Boolean);
-
-  const queue = [...new Set(baseCandidates)];
+  const queue = await resolveGeminiModels(env.geminiApiKey);
   let lastError: AppError | null = null;
 
   for (const model of queue) {

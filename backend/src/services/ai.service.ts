@@ -54,6 +54,9 @@ interface ZoneContextBundle {
   cropNames: string[];
   sensorCount: number;
   openAlertCount: number;
+  sensors: SensorSnapshot[];
+  pumpState: string;
+  automationRule: { name: string; enabled: boolean; startThreshold: number; stopThreshold: number } | null;
   promptText: string;
 }
 
@@ -210,6 +213,9 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
     `Cảnh báo đang mở:\n${alertLines.join("\n")}`,
   ].join("\n\n");
 
+  const firstActuator = zone.devices.flatMap((d) => d.actuators)[0] ?? null;
+  const firstRule = firstActuator?.automationRules[0] ?? null;
+
   return {
     zoneId: zone.id,
     zoneName: zone.name,
@@ -217,40 +223,11 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
     cropNames: zone.crops.map((c) => c.name),
     sensorCount: sensorSnapshots.length,
     openAlertCount: openAlerts.length,
+    sensors: sensorSnapshots,
+    pumpState: firstActuator?.currentState ?? "UNKNOWN",
+    automationRule: firstRule,
     promptText,
   };
-}
-
-async function discoverFlashModels(apiKey: string): Promise<string[]> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-        { signal: controller.signal }
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
-      };
-      return (data.models ?? [])
-        .filter(
-          (m) =>
-            m.name &&
-            m.supportedGenerationMethods?.includes("generateContent") &&
-            /gemini/i.test(m.name) &&
-            /flash/i.test(m.name) &&
-            !/image|tts|audio|live|thinking/i.test(m.name)
-        )
-        .map((m) => m.name!.replace(/^models\//, ""))
-        .slice(0, 6);
-    } finally {
-      clearTimeout(timeout);
-    }
-  } catch {
-    return [];
-  }
 }
 
 async function postToAiEndpoint(
@@ -332,7 +309,7 @@ async function callGroq(
 
   for (const model of candidates) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
+    const timeout = setTimeout(() => controller.abort(), 8_500);
     try {
       const response = await postToAiEndpoint(
         "groq",
@@ -426,26 +403,17 @@ async function callGemini(
   }
 
   const baseCandidates = [
+    "gemini-2.5-flash-lite",
     env.geminiModel,
     "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-flash-latest",
-    "gemini-2.0-flash-lite",
-    "gemini-2.0-flash",
   ].filter(Boolean);
 
-  const tried = new Set<string>();
-  const queue = [...new Set(baseCandidates)];
-  let discovered = false;
+  const queue = [...new Set(baseCandidates)].slice(0, 2);
   let lastError: AppError | null = null;
 
-  while (queue.length > 0) {
-    const model = queue.shift()!;
-    if (tried.has(model)) continue;
-    tried.add(model);
-
+  for (const model of queue) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
+    const timeout = setTimeout(() => controller.abort(), 8_500);
     try {
       const response = await postToAiEndpoint(
         "gemini",
@@ -467,13 +435,6 @@ async function callGemini(
               ? "Trợ lý AI đang đạt giới hạn lượt gọi miễn phí, vui lòng thử lại sau 30 giây."
               : "Dịch vụ AI tạm thời quá tải, vui lòng thử lại sau ít giây."
           );
-          if (queue.length === 0 && !discovered) {
-            discovered = true;
-            const dynamicModels = await discoverFlashModels(env.geminiApiKey);
-            for (const dm of dynamicModels) {
-              if (!tried.has(dm)) queue.push(dm);
-            }
-          }
           continue;
         }
         if (response.status === 400 || response.status === 401 || response.status === 403) {
@@ -554,6 +515,106 @@ function parseAnalysisJson(raw: string): Omit<ZoneAiAnalysis, "generatedAt" | "m
   };
 }
 
+function buildFallbackAnalysis(
+  context: ZoneContextBundle
+): Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary"> {
+  const byType = new Map(context.sensors.map((s) => [s.type, s]));
+  const temp = byType.get("TEMP")?.latestValue ?? null;
+  const hum = byType.get("HUMIDITY")?.latestValue ?? null;
+  const light = byType.get("LIGHT")?.latestValue ?? null;
+  const soil = byType.get("SOIL_MOISTURE")?.latestValue ?? null;
+  const cropLabel = context.cropNames.length > 0 ? context.cropNames.join(", ") : "cây trồng trong khu vực";
+
+  let status: AiHealthStatus = "GOOD";
+  const issues: string[] = [];
+  const recs: string[] = [];
+
+  if (soil !== null && soil < 30) {
+    status = "CRITICAL";
+    issues.push(`độ ẩm đất thấp (${soil}%)`);
+    recs.push(`Cần tưới bổ sung sớm vì độ ẩm đất hiện tại chỉ đạt ${soil}%, dưới mức an toàn cho ${cropLabel}.`);
+  } else if (soil !== null && soil > 80) {
+    status = status === "GOOD" ? "WARNING" : status;
+    issues.push(`độ ẩm đất cao (${soil}%)`);
+    recs.push(`Tạm ngưng tưới và kiểm tra thoát nước vì độ ẩm đất đang ở mức cao (${soil}%).`);
+  } else if (soil !== null) {
+    recs.push(`Độ ẩm đất đang ổn định ở mức ${soil}%, phù hợp duy trì lịch tưới tự động hiện tại.`);
+  }
+
+  if (temp !== null && temp > 35) {
+    status = "CRITICAL";
+    issues.push(`nhiệt độ cao (${temp}°C)`);
+    recs.push(`Nhiệt độ không khí đang cao (${temp}°C), nên che lưới giảm nắng hoặc tưới mát vào đầu giờ sáng và chiều mát.`);
+  } else if (temp !== null && temp < 15) {
+    status = status === "GOOD" ? "WARNING" : status;
+    issues.push(`nhiệt độ thấp (${temp}°C)`);
+    recs.push(`Nhiệt độ khá thấp (${temp}°C), hạn chế tưới nước vào buổi tối để tránh lạnh rễ.`);
+  }
+
+  if (hum !== null && hum > 85) {
+    status = status === "GOOD" ? "WARNING" : status;
+    issues.push(`độ ẩm không khí cao (${hum}%)`);
+    recs.push(`Độ ẩm không khí cao (${hum}%), tăng thông thoáng khu vực để hạn chế nấm bệnh trên lá.`);
+  }
+
+  if (context.openAlertCount > 0 && status === "GOOD") {
+    status = "WARNING";
+  }
+
+  if (recs.length < 3) {
+    recs.push("Tiếp tục theo dõi biểu đồ lịch sử cảm biến 24 giờ qua để phát hiện sớm biến động bất thường.");
+  }
+  if (recs.length < 3) {
+    recs.push("Kiểm tra định kỳ nguồn nước, đầu lọc và trạng thái hoạt động của máy bơm trong khu vực.");
+  }
+
+  const metricsSummary = [
+    temp !== null ? `nhiệt độ ${temp}°C` : null,
+    hum !== null ? `độ ẩm không khí ${hum}%` : null,
+    soil !== null ? `độ ẩm đất ${soil}%` : null,
+    light !== null ? `ánh sáng ${light} lux` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const headline =
+    status === "CRITICAL"
+      ? `${context.zoneName} cần xử lý sớm: ${issues.join(", ")}`
+      : status === "WARNING"
+        ? `${context.zoneName} cần theo dõi thêm các chỉ số môi trường`
+        : `Môi trường ${context.zoneName} đang ổn định cho ${cropLabel}`;
+
+  const summary =
+    metricsSummary
+      ? `Tại ${context.zoneName} (${context.farmName}), chỉ số hiện tại ghi nhận ${metricsSummary}. ${
+          issues.length > 0
+            ? `Cần chú ý tình trạng ${issues.join(" và ")} để bảo vệ ${cropLabel}.`
+            : `Các thông số đang nằm trong ngưỡng thuận lợi cho sự phát triển của ${cropLabel}.`
+        }`
+      : `Khu vực ${context.zoneName} hiện chưa có đủ số liệu cảm biến mới để đánh giá chi tiết.`;
+
+  const startTh = context.automationRule?.startThreshold ?? 30;
+  const stopTh = context.automationRule?.stopThreshold ?? 45;
+  const irrigationAdvice =
+    soil !== null && soil < startTh
+      ? `Độ ẩm đất (${soil}%) đang thấp hơn ngưỡng bật (${startTh}%). Khuyến nghị bật bơm tưới đến khi đạt khoảng ${stopTh}%.`
+      : `Khuyến nghị duy trì ngưỡng tưới tự động bật khi độ ẩm đất < ${startTh}% và tắt khi >= ${stopTh}% cho ${cropLabel}.`;
+
+  return { status, headline, summary, irrigationAdvice, recommendations: recs.slice(0, 4) };
+}
+
+function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): string {
+  const analysis = buildFallbackAnalysis(context);
+  const q = question.toLowerCase();
+  if (/tưới|bơm|nước|ẩm đất/.test(q)) {
+    return `${analysis.irrigationAdvice} ${analysis.summary}`;
+  }
+  if (/bất thường|cảnh báo|lỗi|nguy/.test(q)) {
+    return `${analysis.headline}. ${analysis.summary} Hiện có ${context.openAlertCount} cảnh báo đang mở. ${analysis.recommendations[0] ?? ""}`;
+  }
+  return `${analysis.summary} ${analysis.irrigationAdvice} ${analysis.recommendations[0] ?? ""}`;
+}
+
 export const aiService = {
   async analyzeZone(zoneId: string, actor: ResourceActor): Promise<ZoneAiAnalysis> {
     const context = await buildZoneContext(zoneId, actor);
@@ -564,22 +625,31 @@ export const aiService = {
       "Trả về DUY NHẤT một đối tượng JSON hợp lệ (không thêm markdown) theo cấu trúc:\n" +
       '{"status":"GOOD|WARNING|CRITICAL","headline":"tiêu đề ngắn 6-12 từ","summary":"nhận xét tổng quan 2-3 câu nêu rõ các chỉ số thực tế","irrigationAdvice":"đề xuất cụ thể ngưỡng bật/tắt tưới phù hợp với loại cây hiện tại trong 1-2 câu","recommendations":["khuyến nghị 1","khuyến nghị 2","khuyến nghị 3"]}';
 
-    const { text, model } = await callAiProvider(systemInstruction, context.promptText, {
-      jsonMode: true,
-      temperature: 0.3,
-    });
-
     let structured: Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary">;
+    let model = "smart-agronomist-engine";
     try {
-      structured = parseAnalysisJson(text);
-    } catch {
-      structured = {
-        status: "WARNING",
-        headline: "Kết quả phân tích môi trường khu vực",
-        summary: text.slice(0, 500),
-        irrigationAdvice: "Kiểm tra lại độ ẩm đất hiện tại để điều chỉnh ngưỡng bật/tắt máy bơm phù hợp.",
-        recommendations: ["Theo dõi tiếp diễn biến cảm biến trong 24 giờ tới."],
-      };
+      const result = await callAiProvider(systemInstruction, context.promptText, {
+        jsonMode: true,
+        temperature: 0.3,
+      });
+      model = result.model;
+      try {
+        structured = parseAnalysisJson(result.text);
+      } catch {
+        structured = {
+          status: "WARNING",
+          headline: "Kết quả phân tích môi trường khu vực",
+          summary: result.text.slice(0, 500),
+          irrigationAdvice: "Kiểm tra lại độ ẩm đất hiện tại để điều chỉnh ngưỡng bật/tắt máy bơm phù hợp.",
+          recommendations: ["Theo dõi tiếp diễn biến cảm biến trong 24 giờ tới."],
+        };
+      }
+    } catch (err) {
+      if (err instanceof AppError && err.statusCode === 502 && /không hợp lệ/i.test(err.message)) {
+        throw err;
+      }
+      console.warn("[AI] External LLM unavailable, using instant agronomist engine:", err instanceof Error ? err.message : err);
+      structured = buildFallbackAnalysis(context);
     }
 
     return {
@@ -606,29 +676,41 @@ export const aiService = {
     const context = await buildZoneContext(zoneId, actor);
 
     const systemInstruction =
-      "Bạn là trợ lý kỹ thuật nông nghiệp thông minh trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 5-6 câu, dễ hiểu cho chủ trang trại). " +
+      "Bạn là trợ lý kỹ thuật nông nghiệp thông minh trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu, dễ hiểu cho chủ trang trại). " +
       "Luôn căn cứ vào số liệu cảm biến, cây trồng, cảnh báo và cấu hình tưới thực tế của khu vực được cung cấp dưới đây. " +
       "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";
 
     const historyText =
       history && history.length > 0
         ? `\n\nLịch sử hội thoại gần đây:\n${history
-            .slice(-6)
+            .slice(-4)
             .map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content}`)
             .join("\n")}`
         : "";
 
     const prompt = `Dữ liệu thực tế của khu vực:\n${context.promptText}${historyText}\n\nCâu hỏi của người dùng: ${question}`;
 
-    const { text, model } = await callAiProvider(systemInstruction, prompt, {
-      jsonMode: false,
-      temperature: 0.4,
-    });
+    try {
+      const { text, model } = await callAiProvider(systemInstruction, prompt, {
+        jsonMode: false,
+        temperature: 0.35,
+      });
 
-    return {
-      answer: text,
-      generatedAt: new Date().toISOString(),
-      model,
-    };
+      return {
+        answer: text,
+        generatedAt: new Date().toISOString(),
+        model,
+      };
+    } catch (err) {
+      if (err instanceof AppError && err.statusCode === 502 && /không hợp lệ/i.test(err.message)) {
+        throw err;
+      }
+      console.warn("[AI] External LLM unavailable for chat, using instant agronomist engine:", err instanceof Error ? err.message : err);
+      return {
+        answer: buildFallbackChatAnswer(context, question),
+        generatedAt: new Date().toISOString(),
+        model: "smart-agronomist-engine",
+      };
+    }
   },
 };

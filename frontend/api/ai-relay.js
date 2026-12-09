@@ -19,7 +19,8 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           model: model || "llama-3.3-70b-versatile",
-          temperature: typeof temperature === "number" ? temperature : 0.35,
+          temperature: typeof temperature === "number" ? temperature : 0.3,
+          max_tokens: 500,
           ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: systemInstruction || "" },
@@ -33,7 +34,13 @@ export default async function handler(req, res) {
     }
 
     if (provider === "gemini") {
-      const safeModel = String(model || "gemini-2.5-flash").replace(/[^a-zA-Z0-9._-]/g, "");
+      const safeModel = String(model || "gemini-2.5-flash-lite").replace(/[^a-zA-Z0-9._-]/g, "");
+      const generationConfig = {
+        temperature: typeof temperature === "number" ? temperature : 0.3,
+        maxOutputTokens: 500,
+        ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+        ...(safeModel.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      };
       const upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
@@ -42,10 +49,7 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemInstruction || "" }] },
             contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-            generationConfig: {
-              temperature: typeof temperature === "number" ? temperature : 0.35,
-              ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-            },
+            generationConfig,
           }),
         }
       );

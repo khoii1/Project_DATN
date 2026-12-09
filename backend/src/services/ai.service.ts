@@ -369,13 +369,13 @@ async function postToAiEndpoint(
     });
   }
 
-  const isVertexExpress = apiKey.startsWith("AQ.");
-  const url = isVertexExpress
-    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   return fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     signal,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },

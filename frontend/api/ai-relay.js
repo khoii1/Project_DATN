@@ -41,13 +41,13 @@ export default async function handler(req, res) {
         ...(jsonMode ? { responseMimeType: "application/json" } : {}),
         ...(safeModel.includes("2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       };
-      const isVertexExpress = String(apiKey).startsWith("AQ.");
-      const endpoint = isVertexExpress
-        ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`
-        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent`;
       const upstream = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": String(apiKey),
+        },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction || "" }] },
           contents: [{ role: "user", parts: [{ text: userPrompt }] }],

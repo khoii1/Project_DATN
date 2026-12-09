@@ -604,15 +604,89 @@ function buildFallbackAnalysis(
 }
 
 function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): string {
+  const q = question.trim().toLowerCase();
+  const byType = new Map(context.sensors.map((s) => [s.type, s]));
+  const temp = byType.get("TEMP")?.latestValue ?? null;
+  const hum = byType.get("HUMIDITY")?.latestValue ?? null;
+  const light = byType.get("LIGHT")?.latestValue ?? null;
+  const soil = byType.get("SOIL_MOISTURE")?.latestValue ?? null;
+  const cropLabel = context.cropNames.length > 0 ? context.cropNames.join(", ") : "cây trồng trong khu vực";
+
+  // 1. Chào hỏi / hỏi khả năng của trợ lý
+  if (/^(xin chào|chào|hello|hi|hey|bạn là ai|bạn làm được gì|giúp gì)/.test(q)) {
+    return `Xin chào! Mình là trợ lý AI canh tác của ${context.zoneName} (${context.farmName}). Bạn có thể hỏi mình về độ ẩm đất, nhiệt độ, độ ẩm không khí, ánh sáng, lịch tưới máy bơm, cảnh báo hoặc tình trạng ${cropLabel}.`;
+  }
+
+  // 2. Kiểm tra xem câu hỏi có thuộc phạm vi nông nghiệp / trang trại không
+  const inDomain =
+    /(tưới|bơm|nước|độ ẩm|ẩm đất|nhiệt độ|nóng|lạnh|ánh sáng|nắng|lux|cây|cà chua|rau|trồng|thu hoạch|bệnh|sâu|lá|phân|đất|cảm biến|thiết bị|esp32|cảnh báo|bất thường|ngưỡng|tự động|khu vực|trang trại|môi trường|chỉ số|hôm nay|tình hình|trạng thái|khuyến nghị|đề xuất|phân tích|nông nghiệp|chăm sóc)/.test(
+      q
+    );
+
+  // Loại trừ các câu hỏi ngày/giờ/toán/ngoài lề dù có chứa từ "hôm nay"
+  const clearlyOffTopic =
+    /(ngày bao nhiêu|mấy giờ|thứ mấy|năm nào|thủ đô|bóng đá|giá vàng|chứng khoán|viết thơ|kể chuyện|dịch tiếng|lập trình|code|bằng mấy)/.test(
+      q
+    );
+
+  if (!inDomain || clearlyOffTopic) {
+    return `Mình là trợ lý AI chuyên hỗ trợ giám sát môi trường, tưới tiêu và chăm sóc cây trồng cho ${context.zoneName} (${context.farmName}), nên không trả lời các câu hỏi ngoài lĩnh vực nông nghiệp. Bạn có thể hỏi về độ ẩm đất, nhiệt độ, ánh sáng, lịch tưới hoặc cảnh báo của khu vực nhé!`;
+  }
+
   const analysis = buildFallbackAnalysis(context);
-  const q = question.toLowerCase();
-  if (/tưới|bơm|nước|ẩm đất/.test(q)) {
-    return `${analysis.irrigationAdvice} ${analysis.summary}`;
+
+  // 3. Trả lời đúng trọng tâm từng chủ đề nông nghiệp
+  if (/(nhiệt độ|nóng|lạnh)/.test(q) && !/(độ ẩm|tưới|ánh sáng)/.test(q)) {
+    return temp !== null
+      ? `Nhiệt độ hiện tại tại ${context.zoneName} là ${temp}°C. ${
+          temp > 35
+            ? `Mức này khá nóng đối với ${cropLabel}, bạn nên che nắng hoặc tưới mát vào sáng sớm và chiều mát.`
+            : temp < 15
+              ? `Nhiệt độ đang khá thấp, cần hạn chế tưới vào buổi tối để tránh lạnh rễ ${cropLabel}.`
+              : `Mức nhiệt độ này đang ở ngưỡng phù hợp cho ${cropLabel} phát triển ổn định.`
+        }`
+      : `Hiện chưa ghi nhận dữ liệu cảm biến nhiệt độ mới tại ${context.zoneName}.`;
   }
-  if (/bất thường|cảnh báo|lỗi|nguy/.test(q)) {
-    return `${analysis.headline}. ${analysis.summary} Hiện có ${context.openAlertCount} cảnh báo đang mở. ${analysis.recommendations[0] ?? ""}`;
+
+  if (/(ánh sáng|nắng|lux)/.test(q) && !/(độ ẩm|tưới|nhiệt độ)/.test(q)) {
+    return light !== null
+      ? `Cường độ ánh sáng hiện tại tại ${context.zoneName} là ${light} lux. ${
+          light < 200
+            ? "Mức ánh sáng đang thấp (có thể là buổi tối hoặc trời râm)."
+            : light > 40000
+              ? `Ánh sáng đang rất mạnh, nên lưu ý che lưới giảm nắng gắt cho ${cropLabel}.`
+              : `Cường độ ánh sáng hiện tại phù hợp cho quá trình quang hợp của ${cropLabel}.`
+        }`
+      : `Hiện chưa ghi nhận dữ liệu cảm biến ánh sáng mới tại ${context.zoneName}.`;
   }
-  return `${analysis.summary} ${analysis.irrigationAdvice} ${analysis.recommendations[0] ?? ""}`;
+
+  if (/(độ ẩm không khí)/.test(q)) {
+    return hum !== null
+      ? `Độ ẩm không khí hiện tại tại ${context.zoneName} là ${hum}%. ${
+          hum > 85
+            ? `Độ ẩm không khí cao dễ phát sinh nấm bệnh, nên giữ khu vực thông thoáng cho ${cropLabel}.`
+            : hum < 40
+              ? "Không khí đang khá khô, cần theo dõi thêm độ ẩm đất để bù nước kịp thời."
+              : `Độ ẩm không khí đang ở mức thuận lợi cho ${cropLabel}.`
+        }`
+      : `Hiện chưa ghi nhận dữ liệu độ ẩm không khí mới tại ${context.zoneName}.`;
+  }
+
+  if (/(tưới|bơm|nước|ẩm đất)/.test(q)) {
+    return `${analysis.irrigationAdvice} Hiện tại máy bơm đang ở trạng thái ${
+      context.pumpState === "ON" ? "Đang bật" : context.pumpState === "OFF" ? "Đang tắt" : "Chưa xác định"
+    }${soil !== null ? `, độ ẩm đất đo được là ${soil}%` : ""}.`;
+  }
+
+  if (/(bất thường|cảnh báo|lỗi|nguy)/.test(q)) {
+    return `${analysis.headline}. Hiện khu vực có ${context.openAlertCount} cảnh báo đang mở. ${analysis.recommendations[0] ?? ""}`;
+  }
+
+  if (/(cây|cà chua|hợp|phù hợp|chăm sóc)/.test(q)) {
+    return `${analysis.summary} ${analysis.recommendations[0] ?? ""} ${analysis.irrigationAdvice}`;
+  }
+
+  return `${analysis.summary} ${analysis.irrigationAdvice}`;
 }
 
 export const aiService = {
@@ -676,8 +750,9 @@ export const aiService = {
     const context = await buildZoneContext(zoneId, actor);
 
     const systemInstruction =
-      "Bạn là trợ lý kỹ thuật nông nghiệp thông minh trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu, dễ hiểu cho chủ trang trại). " +
-      "Luôn căn cứ vào số liệu cảm biến, cây trồng, cảnh báo và cấu hình tưới thực tế của khu vực được cung cấp dưới đây. " +
+      "Bạn là trợ lý kỹ thuật nông nghiệp thông minh chuyên biệt cho hệ thống trang trại IoT, trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu). " +
+      "Luôn căn cứ vào số liệu cảm biến, cây trồng, cảnh báo và cấu hình tưới thực tế của khu vực được cung cấp. " +
+      "Nếu người dùng hỏi các chủ đề ngoài lĩnh vực nông nghiệp/trang trại (như ngày giờ chung, giải trí, toán học, tin tức...), hãy lịch sự từ chối ngắn gọn trong 1-2 câu và gợi ý họ hỏi về cảm biến, tưới tiêu, cảnh báo hoặc cây trồng của khu vực. " +
       "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";
 
     const historyText =

@@ -47,6 +47,19 @@ interface SensorSnapshot {
   count24h: number;
 }
 
+interface AccountTotals {
+  farmCount: number;
+  farmNames: string[];
+  zoneCount: number;
+  cropCount: number;
+  deviceCount: number;
+  onlineDeviceCount: number;
+  pumpCount: number;
+  pumpNames: string[];
+  sensorCount: number;
+  openAlertCount: number;
+}
+
 interface ZoneContextBundle {
   zoneId: string;
   zoneName: string;
@@ -63,6 +76,7 @@ interface ZoneContextBundle {
   pumpName: string | null;
   pumpState: string;
   automationRule: { name: string; enabled: boolean; startThreshold: number; stopThreshold: number } | null;
+  accountTotals: AccountTotals;
   promptText: string;
 }
 
@@ -208,12 +222,67 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
       ? openAlerts.map((a) => `- [${a.severitySnapshot}] ${a.title} (giá trị ${a.triggerValue} ${a.unitSnapshot}, trạng thái ${a.status})`)
       : ["- Không có cảnh báo nào đang mở"];
 
+  const farmScopeWhere =
+    actor.role === "ADMIN"
+      ? {}
+      : actor.role === "FARM_OWNER"
+        ? { ownerId: actor.id }
+        : { staffAssignments: { some: { staffId: actor.id } } };
+
+  const accessibleFarms = await prisma.farm.findMany({
+    where: farmScopeWhere,
+    select: {
+      id: true,
+      name: true,
+      zones: {
+        select: {
+          id: true,
+          _count: { select: { crops: true } },
+          devices: {
+            select: {
+              connectionStatus: true,
+              _count: { select: { sensors: true } },
+              actuators: { where: { type: "PUMP" }, select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const accessibleZoneIds = accessibleFarms.flatMap((f) => f.zones.map((z) => z.id));
+  const totalOpenAlerts =
+    accessibleZoneIds.length > 0
+      ? await prisma.alert.count({
+          where: {
+            status: { in: ["OPEN", "ACKNOWLEDGED"] },
+            sensor: { device: { zoneId: { in: accessibleZoneIds } } },
+          },
+        })
+      : 0;
+
+  const allAccessibleDevices = accessibleFarms.flatMap((f) => f.zones.flatMap((z) => z.devices));
+  const allAccessiblePumps = allAccessibleDevices.flatMap((d) => d.actuators.map((a) => a.name));
+  const accountTotals: AccountTotals = {
+    farmCount: accessibleFarms.length,
+    farmNames: accessibleFarms.map((f) => f.name),
+    zoneCount: accessibleZoneIds.length,
+    cropCount: accessibleFarms.reduce((acc, f) => acc + f.zones.reduce((zAcc, z) => zAcc + z._count.crops, 0), 0),
+    deviceCount: allAccessibleDevices.length,
+    onlineDeviceCount: allAccessibleDevices.filter((d) => d.connectionStatus === "ONLINE").length,
+    pumpCount: allAccessiblePumps.length,
+    pumpNames: allAccessiblePumps,
+    sensorCount: allAccessibleDevices.reduce((acc, d) => acc + d._count.sensors, 0),
+    openAlertCount: totalOpenAlerts,
+  };
+
   const promptText = [
-    `Trang trại: ${zone.farm.name}${zone.farm.address ? ` (${zone.farm.address})` : ""}`,
-    `Khu vực: ${zone.name}${zone.areaHectares ? ` - diện tích ${zone.areaHectares} ha` : ""}`,
+    `Tổng quan toàn bộ tài khoản đang đăng nhập: ${accountTotals.farmCount} trang trại (${accountTotals.farmNames.join(", ") || "chưa có"}), ${accountTotals.zoneCount} khu vực, ${accountTotals.cropCount} cây trồng, ${accountTotals.deviceCount} thiết bị (${accountTotals.onlineDeviceCount} trực tuyến), ${accountTotals.sensorCount} cảm biến, ${accountTotals.pumpCount} máy bơm (${accountTotals.pumpNames.join(", ") || "chưa có"}), ${accountTotals.openAlertCount} cảnh báo đang mở.`,
+    `Trang trại đang xem: ${zone.farm.name}${zone.farm.address ? ` (${zone.farm.address})` : ""}`,
+    `Khu vực đang xem: ${zone.name}${zone.areaHectares ? ` - diện tích ${zone.areaHectares} ha` : ""}`,
     `Thời điểm phân tích (UTC): ${new Date().toISOString()}`,
-    `Cây trồng:\n${cropLines.join("\n")}`,
-    `Thiết bị IoT:\n${deviceLines.join("\n")}`,
+    `Cây trồng trong khu vực:\n${cropLines.join("\n")}`,
+    `Thiết bị IoT trong khu vực:\n${deviceLines.join("\n")}`,
     `Số liệu cảm biến thực tế:\n${sensorLines.join("\n")}`,
     `Hệ thống tưới & luật tự động:\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
     `Cảnh báo đang mở:\n${alertLines.join("\n")}`,
@@ -242,6 +311,7 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
     pumpName: firstActuator?.name ?? null,
     pumpState: firstActuator?.currentState ?? "UNKNOWN",
     automationRule: firstRule,
+    accountTotals,
     promptText,
   };
 }
@@ -677,15 +747,34 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
     return "Hệ thống Nông nghiệp Thông minh kết nối mạch ESP32 qua giao thức MQTT TLS lên máy chủ Azure và SQL Server, đồng bộ thời gian thực với Website và ứng dụng di động. Các chức năng chính gồm: giám sát 4 cảm biến, xem biểu đồ lịch sử, cảnh báo vượt ngưỡng, điều khiển máy bơm thủ công/tự động, quản lý trang trại-khu vực-cây trồng-nhân viên và xuất báo cáo PDF/CSV.";
   }
 
-  // 4. Hỏi đáp về DỮ LIỆU THẬT TRONG HỆ THỐNG (Cây trồng, Thiết bị, Khu vực, Luật)
+  // 4. Hỏi đáp về DỮ LIỆU THẬT TRONG HỆ THỐNG (Toàn tài khoản + Khu vực đang xem)
+  const totals = context.accountTotals;
+
+  if (/(mấy trang trại|bao nhiêu trang trại|danh sách trang trại|những trang trại)/.test(q)) {
+    return `Hiện tại tài khoản của bạn đang quản lý ${totals.farmCount} trang trại (${
+      totals.farmNames.join(", ") || "chưa có"
+    }) với tổng cộng ${totals.zoneCount} khu vực, ${totals.deviceCount} thiết bị và ${totals.pumpCount} máy bơm. Bạn đang xem ${context.farmName} - ${context.zoneName}.`;
+  }
+
+  if (/(mấy máy bơm|bao nhiêu máy bơm|mấy bơm|bao nhiêu bơm|danh sách máy bơm)/.test(q)) {
+    const zonePumpText = context.pumpName
+      ? `Riêng tại ${context.zoneName} có 1 máy bơm (${context.pumpName}, hiện đang ${
+          context.pumpState === "ON" ? "Bật" : context.pumpState === "OFF" ? "Tắt" : "Chưa xác định"
+        }).`
+      : `Riêng tại ${context.zoneName} hiện chưa lắp đặt máy bơm nào.`;
+    return `Trên toàn hệ thống bạn đang quản lý có tổng cộng ${totals.pumpCount} máy bơm${
+      totals.pumpNames.length > 0 ? ` (${totals.pumpNames.join(", ")})` : ""
+    }. ${zonePumpText}`;
+  }
+
   if (/(mấy cây|bao nhiêu cây|trồng cây gì|loại cây|danh sách cây|cây trồng)/.test(q)) {
     if (context.crops.length === 0) {
-      return `Hiện tại ${context.zoneName} (${context.farmName}) chưa khai báo cây trồng nào. Bạn có thể vào mục Cây trồng để thêm cây trồng mới cho khu vực này.`;
+      return `Hiện tại ${context.zoneName} (${context.farmName}) chưa khai báo cây trồng nào (tổng toàn tài khoản đang có ${totals.cropCount} cây trồng). Bạn có thể vào mục Cây trồng để thêm cây trồng mới cho khu vực này.`;
     }
     const detail = context.crops
       .map((c) => `${c.name}${c.variety ? ` (${c.variety})` : ""} - ${CROP_STATUS_LABELS[c.status] ?? c.status}`)
       .join("; ");
-    return `Hiện tại ${context.zoneName} (${context.farmName}) có ${context.crops.length} cây trồng: ${detail}.`;
+    return `Hiện tại ${context.zoneName} (${context.farmName}) có ${context.crops.length} cây trồng: ${detail} (tổng toàn tài khoản hiện có ${totals.cropCount} cây trồng).`;
   }
 
   if (/(mấy thiết bị|bao nhiêu thiết bị|thiết bị nào|esp32|online|offline|mấy cảm biến|bao nhiêu cảm biến)/.test(q)) {
@@ -695,15 +784,13 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
             .map((d) => `${d.name} (${d.deviceCode}: ${d.connectionStatus === "ONLINE" ? "Trực tuyến" : "Ngoại tuyến"})`)
             .join("; ")
         : "chưa có thiết bị nào";
-    return `Khu vực ${context.zoneName} hiện có ${context.devices.length} thiết bị (${devText}), ${context.sensorCount} cảm biến đang hoạt động và ${
-      context.pumpName ? `1 máy bơm (${context.pumpName})` : "chưa gắn máy bơm"
-    }.`;
+    return `Toàn tài khoản hiện có ${totals.deviceCount} thiết bị (${totals.onlineDeviceCount} trực tuyến), ${totals.sensorCount} cảm biến và ${totals.pumpCount} máy bơm. Riêng tại ${context.zoneName} có ${context.devices.length} thiết bị (${devText}) và ${context.sensorCount} cảm biến hoạt động.`;
   }
 
   if (/(mấy khu vực|bao nhiêu khu vực|diện tích|địa chỉ|ở đâu)/.test(q)) {
-    return `Trang trại ${context.farmName}${context.farmAddress ? ` đặt tại ${context.farmAddress}` : ""} hiện có ${
-      context.farmZoneCount
-    } khu vực canh tác. Khu vực bạn đang xem là ${context.zoneName}${
+    return `Toàn tài khoản đang có ${totals.zoneCount} khu vực thuộc ${totals.farmCount} trang trại. Riêng ${context.farmName}${
+      context.farmAddress ? ` (tại ${context.farmAddress})` : ""
+    } có ${context.farmZoneCount} khu vực; khu vực đang xem là ${context.zoneName}${
       context.zoneAreaHectares ? ` với diện tích ${context.zoneAreaHectares} ha` : ""
     }.`;
   }

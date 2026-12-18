@@ -18,10 +18,8 @@ export const deviceRepository = {
   update(id: string, data: Prisma.DeviceUpdateInput) { return prisma.device.update({ where: { id }, data, include }); },
   async remove(id: string) {
     return prisma.$transaction(async (tx) => {
-      const [sensors, actuators] = await Promise.all([
-        tx.sensor.findMany({ where: { deviceId: id }, select: { id: true } }),
-        tx.actuator.findMany({ where: { deviceId: id }, select: { id: true } }),
-      ]);
+      const sensors = await tx.sensor.findMany({ where: { deviceId: id }, select: { id: true } });
+      const actuators = await tx.actuator.findMany({ where: { deviceId: id }, select: { id: true } });
       const sensorIds = sensors.map((s) => s.id);
       const actuatorIds = actuators.map((a) => a.id);
 
@@ -58,7 +56,7 @@ export const deviceRepository = {
         await tx.actuator.deleteMany({ where: { id: { in: actuatorIds } } });
       }
       return tx.device.delete({ where: { id } });
-    });
+    }, { timeout: 60000, maxWait: 15000 });
   },
   async summary(actor: FarmActor, filters: { farmId?: string; zoneId?: string }) { const filter = where(actor, filters); const [total, active, maintenance, inactive, online, offline, unknown] = await prisma.$transaction([prisma.device.count({ where: filter }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.ACTIVE }] } }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.MAINTENANCE }] } }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.INACTIVE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.ONLINE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.OFFLINE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.UNKNOWN }] } })]); return { total, active, maintenance, inactive, online, offline, unknown }; },
 };

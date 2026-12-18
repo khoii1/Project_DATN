@@ -31,10 +31,8 @@ export const zoneRepository = {
       const devices = await tx.device.findMany({ where: { zoneId: id }, select: { id: true } });
       const deviceIds = devices.map((d) => d.id);
       if (deviceIds.length > 0) {
-        const [sensors, actuators] = await Promise.all([
-          tx.sensor.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } }),
-          tx.actuator.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } }),
-        ]);
+        const sensors = await tx.sensor.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } });
+        const actuators = await tx.actuator.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } });
         const sensorIds = sensors.map((s) => s.id);
         const actuatorIds = actuators.map((a) => a.id);
         const ruleWhere: Prisma.AutomationRuleWhereInput[] = [];
@@ -58,6 +56,6 @@ export const zoneRepository = {
       }
       await tx.crop.deleteMany({ where: { zoneId: id } });
       return tx.zone.delete({ where: { id } });
-    });
+    }, { timeout: 60000, maxWait: 15000 });
   },
 };

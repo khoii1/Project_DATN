@@ -5,6 +5,8 @@
   "scripts": {
     "demo:start": "node scripts/start-demo.cjs",
     "demo:stop": "node scripts/stop-demo.cjs",
+    "cloud:start": "start-cloud-server.bat",
+    "cloud:stop": "stop-cloud-server.bat",
     "mobile:start": "npm --prefix mobile run start",
     "mobile:web": "npm --prefix mobile run web",
     "qa:offline": "node scripts/acceptance-offline.cjs",

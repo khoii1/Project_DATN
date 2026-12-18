@@ -51,10 +51,8 @@ export const farmRepository = {
         const devices = await tx.device.findMany({ where: { zoneId: { in: zoneIds } }, select: { id: true } });
         const deviceIds = devices.map((d) => d.id);
         if (deviceIds.length > 0) {
-          const [sensors, actuators] = await Promise.all([
-            tx.sensor.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } }),
-            tx.actuator.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } }),
-          ]);
+          const sensors = await tx.sensor.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } });
+          const actuators = await tx.actuator.findMany({ where: { deviceId: { in: deviceIds } }, select: { id: true } });
           const sensorIds = sensors.map((s) => s.id);
           const actuatorIds = actuators.map((a) => a.id);
           const ruleWhere: Prisma.AutomationRuleWhereInput[] = [];
@@ -82,7 +80,7 @@ export const farmRepository = {
       await tx.farmStaffAssignment.deleteMany({ where: { farmId: id } });
       await tx.activityLog.updateMany({ where: { farmId: id }, data: { farmId: null } });
       return tx.farm.delete({ where: { id } });
-    });
+    }, { timeout: 60000, maxWait: 15000 });
   },
   countCrops(id: string) { return prisma.crop.count({ where: { zone: { farmId: id } } }); },
 };

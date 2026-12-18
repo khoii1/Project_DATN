@@ -17,7 +17,7 @@ export const sensorRepository={
      await tx.alertRule.deleteMany({ where: { sensorId: id } });
      await tx.sensorReading.deleteMany({ where: { sensorId: id } });
      return tx.sensor.delete({ where: { id } });
-   });
+   }, { timeout: 60000, maxWait: 15000 });
  },
  async summary(actor:FarmActor){const filter=where(actor,{});const[total,active,inactive,withData]=await prisma.$transaction([prisma.sensor.count({where:filter}),prisma.sensor.count({where:{AND:[filter,{status:"ACTIVE"}]}}),prisma.sensor.count({where:{AND:[filter,{status:"INACTIVE"}]}}),prisma.sensor.count({where:{AND:[filter,{readings:{some:{}}}]}})]);return{total,active,inactive,withData,withoutData:total-withData};},
  async latestForZone(zoneId:string,actor:FarmActor){return prisma.sensor.findMany({where:{AND:[scope(actor),{status:"ACTIVE"},{device:{zoneId}}]},include,orderBy:{createdAt:"asc"}});}, async latestForDevice(deviceId:string,actor:FarmActor){return prisma.sensor.findMany({where:{AND:[scope(actor),{deviceId}]},include,orderBy:{createdAt:"asc"}});},

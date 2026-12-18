@@ -51,3 +51,6 @@ firmware/**/*.elf
 firmware/**/*.hex
 .android-sdk-link/
 .expo/
+
+# Local Cloudflare Tunnel secret token
+cloudflared-token.local.txt

@@ -52,10 +52,10 @@ export const zoneRepository = {
           await tx.sensor.deleteMany({ where: { id: { in: sensorIds } } });
         }
         if (actuatorIds.length > 0) await tx.actuator.deleteMany({ where: { id: { in: actuatorIds } } });
-        await tx.device.deleteMany({ where: { id: { in: deviceIds } } });
+        for (const did of deviceIds) await tx.$executeRaw`DELETE FROM [dbo].[devices] WHERE [id] = ${did} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
       }
       await tx.crop.deleteMany({ where: { zoneId: id } });
-      return tx.zone.delete({ where: { id } });
+      await tx.$executeRaw`DELETE FROM [dbo].[zones] WHERE [id] = ${id} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
     }, { timeout: 60000, maxWait: 15000 });
   },
 };

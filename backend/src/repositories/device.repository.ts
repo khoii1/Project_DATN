@@ -55,7 +55,7 @@ export const deviceRepository = {
       if (actuatorIds.length > 0) {
         await tx.actuator.deleteMany({ where: { id: { in: actuatorIds } } });
       }
-      return tx.device.delete({ where: { id } });
+      await tx.$executeRaw`DELETE FROM [dbo].[devices] WHERE [id] = ${id} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
     }, { timeout: 60000, maxWait: 15000 });
   },
   async summary(actor: FarmActor, filters: { farmId?: string; zoneId?: string }) { const filter = where(actor, filters); const [total, active, maintenance, inactive, online, offline, unknown] = await prisma.$transaction([prisma.device.count({ where: filter }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.ACTIVE }] } }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.MAINTENANCE }] } }), prisma.device.count({ where: { AND: [filter, { status: DeviceStatus.INACTIVE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.ONLINE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.OFFLINE }] } }), prisma.device.count({ where: { AND: [filter, { connectionStatus: DeviceConnectionStatus.UNKNOWN }] } })]); return { total, active, maintenance, inactive, online, offline, unknown }; },

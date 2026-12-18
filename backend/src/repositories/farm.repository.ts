@@ -72,14 +72,14 @@ export const farmRepository = {
             await tx.sensor.deleteMany({ where: { id: { in: sensorIds } } });
           }
           if (actuatorIds.length > 0) await tx.actuator.deleteMany({ where: { id: { in: actuatorIds } } });
-          await tx.device.deleteMany({ where: { id: { in: deviceIds } } });
+          for (const did of deviceIds) await tx.$executeRaw`DELETE FROM [dbo].[devices] WHERE [id] = ${did} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
         }
         await tx.crop.deleteMany({ where: { zoneId: { in: zoneIds } } });
-        await tx.zone.deleteMany({ where: { id: { in: zoneIds } } });
+        for (const zid of zoneIds) await tx.$executeRaw`DELETE FROM [dbo].[zones] WHERE [id] = ${zid} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
       }
       await tx.farmStaffAssignment.deleteMany({ where: { farmId: id } });
       await tx.activityLog.updateMany({ where: { farmId: id }, data: { farmId: null } });
-      return tx.farm.delete({ where: { id } });
+      await tx.$executeRaw`DELETE FROM [dbo].[farms] WHERE [id] = ${id} OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 1)`;
     }, { timeout: 60000, maxWait: 15000 });
   },
   countCrops(id: string) { return prisma.crop.count({ where: { zone: { farmId: id } } }); },

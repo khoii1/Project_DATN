@@ -1,3 +1,4 @@
+// Cổng trung chuyển (Vercel Serverless Relay) gửi yêu cầu tới Gemini API, tránh chặn vùng
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -47,6 +48,7 @@ export default async function handler(req, res) {
       return res.send(text);
     }
 
+    // Chuyển tiếp prompt tới Google Gemini API bằng header x-goog-api-key
     if (provider === "gemini") {
       const safeModel = String(model || "gemini-2.5-flash-lite").replace(/[^a-zA-Z0-9._-]/g, "");
       const generationConfig = {

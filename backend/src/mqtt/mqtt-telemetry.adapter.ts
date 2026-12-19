@@ -9,6 +9,7 @@ import { liveEvidenceStore } from "../services/live-provenance/evidence-store";
 export type MqttTelemetryResult = "accepted" | "ignored";
 
 export const mqttTelemetryAdapter = {
+  // Nhận gói MQTT: kiểm tra topic, JSON và cấu trúc dữ liệu
   async handle(topic: string, message: Buffer, context: MqttMessageContext = { retain: false, receivedAt: new Date() }): Promise<MqttTelemetryResult> {
     const topicDeviceCode = parseDeviceTelemetryTopic(topic);
     if (!topicDeviceCode) return "ignored";
@@ -26,15 +27,16 @@ export const mqttTelemetryAdapter = {
       console.warn(`MQTT telemetry rejected: invalid schema (${parsed.error.issues.length} issue(s))`);
       return "ignored";
     }
+    // Đảm bảo mã thiết bị trong JSON khớp đúng topic
     if (parsed.data.deviceCode !== topicDeviceCode) {
       console.warn("MQTT telemetry rejected: topic/payload device mismatch");
       return "ignored";
     }
 
+    // Chỉ bật cảnh báo và tưới tự động với dữ liệu mới
     const recordedAt = new Date(parsed.data.recordedAt);
     const ageMs = Date.now() - recordedAt.getTime();
     const fresh = ageMs >= -60_000 && ageMs <= env.mqttSideEffectMaxAgeSeconds * 1000;
-    // Evidence failures must not alter the existing ingestion/evaluator semantics.
     let receiptId: string | null = null;
     try { receiptId = liveEvidenceStore.observeTelemetry(topic, message, parsed.data, context); } catch { /* fail closed for evidence only */ }
     try {
@@ -44,7 +46,6 @@ export const mqttTelemetryAdapter = {
         source: SensorReadingSource.MQTT,
         presenceSeenAt: context.retain || context.dup ? null : context.receivedAt,
         readings: parsed.data.readings,
-        // Retained history is not a new operational event, even if its timestamp is recent.
         evaluateAlerts: fresh && !context.retain && !context.dup,
         evaluateAutomation: fresh && !context.retain && !context.dup,
       });

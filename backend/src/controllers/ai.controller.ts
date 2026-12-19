@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { aiService } from "../services/ai.service";
 import type { AnalyzeZoneInput, ChatZoneInput } from "../validators/ai.schema";
 
+// Tiếp nhận yêu cầu phân tích khu vực và chuyển vào aiService
 export async function analyzeZone(req: Request, res: Response, next: NextFunction) {
   try {
     const { zoneId } = req.body as AnalyzeZoneInput;
@@ -12,6 +13,7 @@ export async function analyzeZone(req: Request, res: Response, next: NextFunctio
   }
 }
 
+// Tiếp nhận câu hỏi + lịch sử chat và chuyển vào aiService
 export async function chatZone(req: Request, res: Response, next: NextFunction) {
   try {
     const { zoneId, question, history } = req.body as ChatZoneInput;

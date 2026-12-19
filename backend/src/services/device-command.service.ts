@@ -32,6 +32,7 @@ async function assertControl(actuatorId: string, actor: Actor) {
   }
   return actuator;
 }
+// Điều khiển an toàn: kiểm tra thiết bị ONLINE, chống gửi lệnh trùng/dồn và giới hạn thời gian bơm
 async function execute(initial: CommandActuator, command: DeviceCommandType, source: DeviceCommandSource, requestedById: string | null, automationRuleId: string | null, options: ExecutionOptions) {
   return serial(initial.id, async () => {
     const actuator = await prisma.actuator.findUnique({ where: { id: initial.id }, include: actuatorInclude });
@@ -65,6 +66,7 @@ async function execute(initial: CommandActuator, command: DeviceCommandType, sou
     const issuedAt = new Date(), expiresAt = new Date(issuedAt.getTime() + env.mqttCommandExpirySeconds * 1000);
     let pending;
     try {
+      // Khóa dòng SQL Server (UPDLOCK, ROWLOCK) chống 2 lệnh bật trùng lúc -> tạo bản ghi PENDING có hạn hết hạn
       pending = await prisma.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM actuators WITH (UPDLOCK, ROWLOCK) WHERE id = ${actuator.id}`;
         if (command === "TURN_OFF") await tx.deviceCommand.updateMany({ where: { actuatorId: actuator.id, status: "PENDING", command: "TURN_ON" }, data: { status: "FAILED", completedAt: issuedAt, failureReason: "SUPERSEDED_BY_OFF" } });
@@ -72,6 +74,7 @@ async function execute(initial: CommandActuator, command: DeviceCommandType, sou
       });
     } catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new AppError(409, "Máy bơm có lệnh chờ xử lý"); throw error; }
     if (previous && real) await mqttDeviceGateway.cancel(previous.correlationId, "SUPERSEDED_BY_OFF");
+    // Chốt kết quả sau khi nhận ACK từ ESP32 (hoặc timeout): cập nhật lệnh SUCCESS/FAILED và trạng thái máy bơm
     const settle = async (result: DeviceGatewayResult) => {
       const completedAt = new Date();
       await prisma.$transaction(async tx => {

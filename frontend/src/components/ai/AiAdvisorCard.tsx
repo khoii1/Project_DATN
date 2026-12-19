@@ -39,6 +39,7 @@ export function AiAdvisorCard({ zoneId, zoneName }: AiAdvisorCardProps) {
     setQuestion("");
   }, [zoneId]);
 
+  // Gửi yêu cầu phân tích khu vực lên Backend (POST /api/ai/analyze-zone)
   const handleAnalyze = async () => {
     if (!zoneId || analyzing) return;
     setAnalyzing(true);
@@ -53,6 +54,7 @@ export function AiAdvisorCard({ zoneId, zoneName }: AiAdvisorCardProps) {
     }
   };
 
+  // Gửi câu hỏi + lịch sử hội thoại cho AI (POST /api/ai/chat) và hiển thị phản hồi
   const askQuestion = async (text: string) => {
     const trimmed = text.trim();
     if (!zoneId || !trimmed || chatLoading) return;

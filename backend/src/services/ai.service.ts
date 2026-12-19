@@ -99,6 +99,7 @@ function round1(value: number | null | undefined): number | null {
   return Math.round(value * 10) / 10;
 }
 
+// Bước 1: truy vấn SQL Server (cảm biến 24h, cây trồng, bơm, cảnh báo) để ghép ngữ cảnh cho AI
 async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<ZoneContextBundle> {
   await farmAccessService.assertZoneReadable(zoneId, actor);
 
@@ -345,7 +346,6 @@ async function postToAiEndpoint(
         return relayRes;
       }
     } catch {
-      // Fall through to direct request if relay is unreachable
     }
   }
 
@@ -455,6 +455,7 @@ async function callGroq(
   throw lastError ?? new AppError(502, "Không thể kết nối tới dịch vụ AI.");
 }
 
+// Điều phối gọi mô hình AI ngoài (ưu tiên Groq nếu có, mặc định dùng Google Gemini)
 async function callAiProvider(
   systemInstruction: string,
   userPrompt: string,
@@ -537,7 +538,6 @@ async function resolveGeminiModels(apiKey: string): Promise<string[]> {
       }
     }
   } catch {
-    // Fall back to static list below
   } finally {
     clearTimeout(timeout);
   }
@@ -545,6 +545,7 @@ async function resolveGeminiModels(apiKey: string): Promise<string[]> {
   return ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"];
 }
 
+// Gọi Google Gemini API (tự chọn model Flash khả dụng, có timeout bảo vệ)
 async function callGemini(
   systemInstruction: string,
   userPrompt: string,
@@ -618,6 +619,7 @@ async function callGemini(
   throw lastError ?? new AppError(502, "Không thể kết nối tới dịch vụ AI.");
 }
 
+// Chuẩn hóa JSON trả về từ Gemini sang cấu trúc báo cáo (status, headline, summary, recommendations)
 function parseAnalysisJson(raw: string): Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary"> {
   const cleaned = raw
     .replace(/^```json\s*/i, "")
@@ -656,6 +658,7 @@ function parseAnalysisJson(raw: string): Omit<ZoneAiAnalysis, "generatedAt" | "m
   };
 }
 
+// Tầng dự phòng phân tích khu vực (Smart Agronomist Engine) khi API AI ngoài quá tải/mất mạng
 function buildFallbackAnalysis(
   context: ZoneContextBundle
 ): Omit<ZoneAiAnalysis, "generatedAt" | "model" | "contextSummary"> {
@@ -744,6 +747,7 @@ function buildFallbackAnalysis(
   return { status, headline, summary, irrigationAdvice, recommendations: recs.slice(0, 4) };
 }
 
+// Tầng dự phòng hỏi đáp tức thì: kiểm tra phạm vi nông nghiệp/hệ thống và trả lời từ dữ liệu thật
 function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): string {
   const q = question.trim().toLowerCase();
   const byType = new Map(context.sensors.map((s) => [s.type, s]));
@@ -917,12 +921,13 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
 }
 
 export const aiService = {
+  // Bước 2A (Phân tích khu vực): gửi ngữ cảnh cho Gemini
   async analyzeZone(zoneId: string, actor: ResourceActor): Promise<ZoneAiAnalysis> {
     const context = await buildZoneContext(zoneId, actor);
 
     const systemInstruction =
       "Bạn là kỹ sư nông nghiệp thông minh tư vấn cho nông dân Việt Nam. " +
-      "Chỉ dựa vào số liệu thực tế được cung cấp (không bịa số liệu). " +
+      "Chỉ dựa vào số liệu thực tế được cung cấp (không tự thêm số liệu). " +
       "Trả về DUY NHẤT một đối tượng JSON hợp lệ (không thêm markdown) theo cấu trúc:\n" +
       '{"status":"GOOD|WARNING|CRITICAL","headline":"tiêu đề ngắn 6-12 từ","summary":"nhận xét tổng quan 2-3 câu nêu rõ các chỉ số thực tế","irrigationAdvice":"đề xuất cụ thể ngưỡng bật/tắt tưới phù hợp với loại cây hiện tại trong 1-2 câu","recommendations":["khuyến nghị 1","khuyến nghị 2","khuyến nghị 3"]}';
 
@@ -968,6 +973,7 @@ export const aiService = {
     };
   },
 
+  // Bước 2B (Hỏi đáp có Domain Guardrail): chỉ trả lời về nông nghiệp & hệ thống từ dữ liệu thật, từ chối câu ngoài lề
   async chatZone(
     zoneId: string,
     question: string,

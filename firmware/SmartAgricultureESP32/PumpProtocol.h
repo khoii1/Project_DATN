@@ -10,7 +10,6 @@ static const size_t MAX_COMMAND_BYTES = 1024;
 struct Command { char id[37]{}; bool on=false; unsigned seconds=0; int64_t issuedAt=0; int64_t expiresAt=0; };
 inline bool leap(int year) { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0); }
 inline int digits(const char* s, unsigned n) { int result = 0; for (unsigned i = 0; i < n; ++i) { if (s[i] < '0' || s[i] > '9') return -1; result = result * 10 + s[i] - '0'; } return result; }
-// Exact UTC forms emitted by backend: yyyy-mm-ddThh:mm:ss.sssZ (also accept whole seconds).
 inline bool parseUtc(const char* text, int64_t& result) {
   const size_t n = strlen(text);
   if ((n != 24 && n != 20) || text[4] != '-' || text[7] != '-' || text[10] != 'T' || text[13] != ':' || text[16] != ':' || text[n - 1] != 'Z' || (n == 24 && text[19] != '.')) return false;
@@ -26,8 +25,6 @@ inline bool uuid(const char* text) {
   for (unsigned i=0;i<36;++i) { if (i==8||i==13||i==18||i==23) { if(text[i]!='-') return false; } else if (!((text[i]>='0'&&text[i]<='9')||(text[i]>='a'&&text[i]<='f')||(text[i]>='A'&&text[i]<='F'))) return false; }
   return true;
 }
-// Bounded, strict flat JSON subset: no escaping/nesting/floats are needed in backend commands.
-// Reject duplicate/unknown keys and non-canonical numeric tokens rather than permissive coercion.
 class FlatJson {
 public:
   struct Field { char key[24]; char value[80]; bool quoted; } fields[9];
@@ -79,6 +76,7 @@ public:
   bool isOn() const { return on_; }
   bool confirmedOff() const { return !on_&&!fault_; }
   bool forceOff() { bool applied=write_(false); on_=false; fault_=!applied; return applied; }
+  // Tự tắt bơm nếu mất Wi-Fi, mất MQTT hoặc quá 5 giây
   const char* tick(uint32_t now,bool wifi,bool mqtt) {
     if(!on_) return nullptr;
     if(!wifi) { forceOff(); return "WIFI_LOST"; }
@@ -86,12 +84,11 @@ public:
     if(runtime_>0 && static_cast<uint32_t>(now-started_)>=runtime_) { forceOff(); return "MAX_RUNTIME"; }
     return nullptr;
   }
+  // Kiểm tra hợp lệ lệnh (chống hết hạn, chống lặp ID, sai thứ tự) trước khi bật/tắt Relay
   Decision apply(const Command& cmd,const Context& ctx,bool retained=false) {
     if(retained) return reject("RETAINED_COMMAND",ctx);
-    // A well-formed addressed OFF always drives LOW first, even if ACK must be REJECTED.
     if(!cmd.on) {
       const bool lowApplied=forceOff();
-      // Even an expired/unsynced OFF must prevent an older ON from undoing the safety stop.
       if(cmd.issuedAt>highWater_) highWater_=cmd.issuedAt;
       if(!lowApplied) return remember(cmd,ctx,false,"GPIO_WRITE_FAILED");
     }
@@ -115,7 +112,7 @@ public:
     Entry* slot=nullptr;
     for(Entry& entry:cache_) if(!entry.used || static_cast<uint32_t>(ctx.mono-entry.at)>=120000u) { slot=&entry; break; }
     if(!slot && cmd.on) return reject("COMMAND_CACHE_FULL",ctx);
-    if(!slot) slot=&cache_[0]; // OFF remains available; high-water prevents an evicted old ON.
+    if(!slot) slot=&cache_[0];
     if(cmd.issuedAt>highWater_) highWater_=cmd.issuedAt;
     if(cmd.on) { started_=ctx.mono; runtime_=cmd.seconds*1000u; memcpy(activeId_,cmd.id,37); if(!write_(true)) { forceOff(); return remember(cmd,ctx,false,"GPIO_WRITE_FAILED"); } fault_=false; on_=true; }
     return store(*slot,cmd,ctx,true,nullptr);
@@ -127,6 +124,7 @@ private:
   Decision store(Entry& slot,const Command& cmd,const Context& ctx,bool applied,const char* reason) { slot.used=true; slot.command=cmd; slot.at=ctx.mono; slot.applied=applied; slot.reason=reason; slot.recordedAt=ctx.utc; return {applied,reason,ctx.utc,confirmedOff()}; }
   Decision remember(const Command& cmd,const Context& ctx,bool applied,const char* reason) { for(Entry& entry:cache_) if(entry.used&&strcmp(entry.command.id,cmd.id)==0) return store(entry,cmd,ctx,applied,reason); for(Entry& entry:cache_) if(!entry.used||static_cast<uint32_t>(ctx.mono-entry.at)>=120000u) return store(entry,cmd,ctx,applied,reason); return reject(reason,ctx); }
 };
+// Đổi ADC sang % ẩm đất (khô=3500 -> 0%, ướt=1507 -> 100%)
 inline float soilPercent(int adc,int dry,int wet) { if(dry<=wet||adc<0||adc>4095) return NAN; float result=100.0f*(dry-adc)/(dry-wet); return result<0?0:result>100?100:result; }
 inline bool ackJson(char* out,size_t size,const Command& cmd,const Decision& decision,const char* device,const char* actuator,const char* utc) {
   int n=snprintf(out,size,"{\"schemaVersion\":1,\"commandId\":\"%s\",\"deviceCode\":\"%s\",\"actuatorCode\":\"%s\",\"type\":\"PUMP_SET\",\"state\":\"%s\",\"result\":\"%s\",\"recordedAt\":\"%s\"%s%s%s}",cmd.id,device,actuator,cmd.on?"ON":"OFF",decision.applied?"APPLIED":"REJECTED",utc,decision.reason?",\"reason\":\"":"",decision.reason?decision.reason:"",decision.reason?"\"":""); return n>0 && static_cast<size_t>(n)<size;

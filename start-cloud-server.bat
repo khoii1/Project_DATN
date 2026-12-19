@@ -31,5 +31,5 @@ if errorlevel 1 (
   if exist "C:\Program Files (x86)\cloudflared\cloudflared.exe" set "CF_BIN=C:\Program Files (x86)\cloudflared\cloudflared.exe"
   if exist "C:\Program Files\cloudflared\cloudflared.exe" set "CF_BIN=C:\Program Files\cloudflared\cloudflared.exe"
 )
-"%CF_BIN%" tunnel run --token "%CF_TOKEN%"
+"%CF_BIN%" tunnel --protocol http2 run --token "%CF_TOKEN%"
 pause

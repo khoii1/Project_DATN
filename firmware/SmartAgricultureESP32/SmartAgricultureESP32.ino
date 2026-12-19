@@ -58,9 +58,8 @@ int64_t sessionFloor=0;
 bool lightReady=false, tasksReady=false, topicsReady=false;
 bool firstConnection=true;
 
-// Only controller calls this; no network/sensor/Serial operations in its critical section.
 bool writeRelay(bool on) {
-  if(on && !ENABLE_PUMP_COMMANDS) return false; // Second independent physical-enable guard.
+  if(on && !ENABLE_PUMP_COMMANDS) return false;
   esp_err_t result=gpio_set_level(static_cast<gpio_num_t>(RELAY_PIN),on?1:0);
   if(result==ESP_OK && gpio_get_level(static_cast<gpio_num_t>(RELAY_PIN))==(on?1:0)) return true;
   gpio_set_level(static_cast<gpio_num_t>(RELAY_PIN),0); return false;
@@ -79,7 +78,6 @@ bool commitClockState(const ClockReadState& read) {
   return committed;
 }
 bool readClockTime(uint32_t& mono,int64_t& utc) {
-  // gettimeofday may take a newlib mutex. NEVER call with clockMux held.
   utc=utcNow(); mono=millis();
   return utc>=1704067200000LL;
 }
@@ -99,22 +97,22 @@ void timeSynced(timeval* tv) {
   const int64_t utc=static_cast<int64_t>(tv->tv_sec)*1000+tv->tv_usec/1000;
   portENTER_CRITICAL(&clockMux);
   ntpClock.onCallback(mono,utc);
-  portEXIT_CRITICAL(&clockMux); // No Serial/network/GPIO in lwIP callback.
+  portEXIT_CRITICAL(&clockMux);
 }
 bool pumpIsOn() { portENTER_CRITICAL(&pumpMux); bool on=pump->isOn(); portEXIT_CRITICAL(&pumpMux); return on; }
 bool pumpConfirmedOff() { portENTER_CRITICAL(&pumpMux); bool off=pump->confirmedOff(); portEXIT_CRITICAL(&pumpMux); return off; }
 void localOff(const char* reason) { portENTER_CRITICAL(&pumpMux); pump->forceOff(); portEXIT_CRITICAL(&pumpMux); pendingOffReason.store(reason); }
 
+// Canh an toàn bơm mỗi 5ms: quá 5s hoặc mất mạng -> tự tắt bơm
 void safetyTask(void*) {
   for(;;) {
     const uint32_t now=millis();
     bool wifi=WiFi.status()==WL_CONNECTED;
-    // EndMessage/SUBACK/connect may block. Independent task never waits for them.
     bool link=networkLeaseHealthy(now,lastNetworkProgress.load(),mqttReady.load());
     bool clockReady=reliableClock();
     portENTER_CRITICAL(&pumpMux);
     const char* reason=pump->tick(now,wifi,link);
-    if(!pump->isOn() && !pump->confirmedOff()) pump->forceOff(); // Retry only LOW, never HIGH.
+    if(!pump->isOn() && !pump->confirmedOff()) pump->forceOff();
     if(pump->isOn() && !clockReady) { pump->forceOff(); reason="MQTT_LOST"; }
     if(reason && strcmp(reason,"MAX_RUNTIME")!=0) { mqttReady.store(false); resetTransport.store(true); }
     portEXIT_CRITICAL(&pumpMux);
@@ -122,6 +120,7 @@ void safetyTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(5));
   }
 }
+// Đọc 4 cảm biến mỗi 5 giây
 void sensorTask(void*) {
   uint32_t sequence=0;
   TickType_t previous=xTaskGetTickCount();
@@ -129,12 +128,14 @@ void sensorTask(void*) {
     vTaskDelayUntil(&previous,pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));
     Sample next; next.sequence=++sequence;
     const ClockSnapshot measured=clockSnapshot(&next.recordedAt);
-    next.clockGeneration=measured.generation; // Measurement time/session, never publish time.
+    next.clockGeneration=measured.generation;
+    // Đọc nhiệt độ, ẩm KK (DHT22) và ánh sáng (BH1750)
     next.temp=dht.readTemperature(); next.humidity=dht.readHumidity();
-    if(!lightReady) lightReady=light.begin(BH1750::CONTINUOUS_HIGH_RES_MODE,0x23,&Wire); // One recovery attempt per cycle.
+    if(!lightReady) lightReady=light.begin(BH1750::CONTINUOUS_HIGH_RES_MODE,0x23,&Wire);
     next.lightInitialized=lightReady;
     next.lightDataReady=lightReady && light.measurementReady();
     next.lux=next.lightDataReady?light.readLightLevel():NAN;
+    // Lọc nhiễu độ ẩm đất: đọc 8 mẫu ADC rồi lấy trung bình
     unsigned adc=0; next.minAdc=4095; next.maxAdc=0; next.adcValid=true;
     for(unsigned i=0;i<8;++i) {
       int reading=analogRead(SOIL_PIN);
@@ -144,6 +145,7 @@ void sensorTask(void*) {
       if(reading>=0&&reading<=4095) adc+=static_cast<unsigned>(reading);
     }
     next.rawAdc=next.adcValid?static_cast<int>(adc/8):-1;
+    // Đổi ADC sang % ẩm đất và kiểm tra lỗi cảm biến
     next.soil=soilPercent(next.rawAdc,SOIL_DRY_ADC,SOIL_WET_ADC);
     next.health=assessSensors(next,SOIL_DRY_ADC,SOIL_WET_ADC);
     next.valid=next.health.valid() && next.recordedAt!=0;
@@ -151,6 +153,7 @@ void sensorTask(void*) {
   }
 }
 
+// Gửi JSON lên MQTT TLS
 bool publishJson(const char* topic,const char* payload) {
   const uint32_t started=millis(); lastPublishFailure=nullptr; lastPublishDuration=0;
   if(WiFi.status()!=WL_CONNECTED || !mqtt.connected()) lastPublishFailure="DISCONNECTED";
@@ -167,9 +170,9 @@ bool publishJson(const char* topic,const char* payload) {
     Serial.printf("MQTT: publish FAILED (%s, %lu ms); fail-safe OFF requested\n",lastPublishFailure,static_cast<unsigned long>(lastPublishDuration));
     return false;
   }
-  lastNetworkProgress.store(millis()); // Completion, not just start, is observed progress.
+  lastNetworkProgress.store(millis());
   if(lastPublishDuration>=200u) Serial.printf("MQTT: SLOW PUBACK %lu ms; 250 ms safety lease remains enforced\n",static_cast<unsigned long>(lastPublishDuration));
-  return true; // Broker PUBACK only, not proof of backend storage, GPIO or water flow.
+  return true;
 }
 void sendOffState() {
   if(!reliableClock() || !pumpConfirmedOff()) return;
@@ -181,10 +184,11 @@ void sendOffState() {
   char at[32],body[384];
   stateSyncInProgress=true;
   if(!formatUtc(utcNow(),at,sizeof(at)) || !stateJson(body,sizeof(body),DEVICE_CODE,ACTUATOR_CODE,reason,at) || !publishJson(stateTopic,body)) pendingOffReason.store(reason);
-  else offStateSchedule.published(millis()); // Fresh UTC each publish, never replay a cached OFF.
+  else offStateSchedule.published(millis());
   stateSyncInProgress=false;
 }
 
+// Nhận lệnh MQTT từ Backend: giải mã, đóng/ngắt Relay và xếp hàng gửi phản hồi ACK
 void onCommand(int size) {
   const bool retained=mqtt.messageRetain()!=0;
   const bool topicMatches=mqtt.messageTopic()==commandTopic;
@@ -193,7 +197,6 @@ void onCommand(int size) {
     localOff("MQTT_LOST"); mqttReady.store(false); resetTransport.store(true); activeNetwork.stop(); return;
   }
   char payload[MAX_COMMAND_BYTES+1]; unsigned count=0; uint32_t start=millis();
-  // Callback is never allowed to wait indefinitely for a fragmented packet.
   while(count<static_cast<unsigned>(size) && static_cast<uint32_t>(millis()-start)<100u) {
     int value=mqtt.read(); if(value>=0) payload[count++]=static_cast<char>(value); else vTaskDelay(pdMS_TO_TICKS(1));
   }
@@ -206,12 +209,11 @@ void onCommand(int size) {
   if(clock && sessionFloor==0) sessionFloor=now-static_cast<uint32_t>(millis()-sessionStarted);
   Context context{millis(),now,sessionFloor,clock,WiFi.status()==WL_CONNECTED,mqttReady.load() && !resetTransport.load()};
   portENTER_CRITICAL(&pumpMux);
-  context.mqtt=commandTransportReady(mqttReady.load(),resetTransport.load(),stateSyncInProgress,command.on); // OFF sync cannot race a fresh ON.
+  context.mqtt=commandTransportReady(mqttReady.load(),resetTransport.load(),stateSyncInProgress,command.on);
   Decision decision=pump->apply(command,context);
   portEXIT_CRITICAL(&pumpMux);
   if(command.on && stateSyncInProgress) Serial.println("COMMAND: ON rejected while synchronizing OFF state");
   Serial.printf("COMMAND: %s %s %s\n",command.on?"ON":"OFF",decision.applied?"GPIO_APPLIED":"REJECTED",decision.reason?decision.reason:"");
-  // Never publish inside MQTT callback: endMessage() calls poll() and can re-enter callbacks.
   char at[32];
   if(clock && formatUtc(decision.recordedAt,at,sizeof(at)) && ackJson(ackQueue[(ackHead+ackCount)%8].body,512,command,decision,DEVICE_CODE,ACTUATOR_CODE,at)) ++ackCount;
   else Serial.println("ACK: UTC unavailable, not inventing recordedAt; backend will time out");
@@ -263,11 +265,10 @@ void pollDiagnostics() {
 bool makeTopics() {
   const char* suffix[]={"telemetry","status","commands/PUMP_01","command-acks/PUMP_01","actuator/state"};
   char* target[]={telemetryTopic,statusTopic,commandTopic,ackTopic,stateTopic};
-  if(strcmp(DEVICE_CODE,"ESP32-GF-A-01")!=0 || strcmp(ACTUATOR_CODE,"PUMP_01")!=0) return false; // Bound to this reviewed hardware/contract.
+  if(strcmp(DEVICE_CODE,"ESP32-GF-A-01")!=0 || strcmp(ACTUATOR_CODE,"PUMP_01")!=0) return false;
   for(unsigned i=0;i<5;++i) { int n=snprintf(target[i],192,"%s/devices/%s/%s",TOPIC_PREFIX,DEVICE_CODE,suffix[i]); if(n<=0||n>=192) return false; }
   return true;
 }
-// Dedicated low-priority worker: DNS/SNTP diagnostics never block sensor/Arduino MQTT loop or safetyTask.
 void sntpRecoveryTask(void*) {
   SntpRetry retry;
   uint32_t logged=0,seenCallbacks=0; bool pendingReconnect=false;
@@ -279,15 +280,14 @@ void sntpRecoveryTask(void*) {
     pendingReconnect=pendingReconnect||reconnectEvent;
     if(state.callbacks!=seenCallbacks) {
       seenCallbacks=state.callbacks; pendingReconnect=false;
-      const char* empty=nullptr; pendingOffReason.compare_exchange_strong(empty,"PERIODIC"); // Never overwrite MAX_RUNTIME/COMMAND/loss.
+      const char* empty=nullptr; pendingOffReason.compare_exchange_strong(empty,"PERIODIC");
     }
     if(retry.due(mono,wifi,running,pumpIsOn(),state,pendingReconnect)) {
       pendingReconnect=false;
       esp_sntp_set_sync_interval(SNTP_REFRESH_MS);
       bool restarted=esp_sntp_restart();
-      if(!restarted) esp_sntp_init(); // Same preconfigured hosts; no guessed UTC or manual clock set.
+      if(!restarted) esp_sntp_init();
       Serial.printf("SNTP: recovery request restart=%s running=%s attempt=%u wait_ms=%lu reason=%s\n",restarted?"true":"false",esp_sntp_enabled()?"true":"false",retry.attempts(),static_cast<unsigned long>(retry.waitMs(millis())),clockReasonText(state.reason));
-      // DNS result is diagnostic only: success does not prove UDP123 reply or sync callback.
       for(unsigned i=0;i<2;++i) {
         IPAddress address; const bool resolved=Network.hostByName(NTP_HOSTS[i],address)==1;
         Serial.printf("SNTP DNS: host=%s result=%s (not proof of NTP response)\n",NTP_HOSTS[i],resolved?"RESOLVED":"FAILED");
@@ -301,7 +301,6 @@ void sntpRecoveryTask(void*) {
   }
 }
 void setup() {
-  // First hardware action. Software cannot prevent all boot/reset electrical glitches.
   gpio_set_level(static_cast<gpio_num_t>(RELAY_PIN),0);
   gpio_set_direction(static_cast<gpio_num_t>(RELAY_PIN),GPIO_MODE_INPUT_OUTPUT);
   gpio_set_level(static_cast<gpio_num_t>(RELAY_PIN),0);
@@ -327,7 +326,7 @@ void setup() {
     return;
   }
   if(USE_TLS_TRANSPORT) {
-    secureNetwork.setInsecure(); // HiveMQ Cloud Serverless TLS (port 8883)
+    secureNetwork.setInsecure();
     secureNetwork.setTimeout(6);
   } else {
     plainNetwork.setConnectionTimeout(1500);
@@ -339,7 +338,6 @@ void setup() {
   mqtt.onMessage(onCommand);
   mqtt.beginWill(statusTopic,false,1); mqtt.print(OFFLINE); mqtt.endWill();
   esp_sntp_set_time_sync_notification_cb(timeSynced);
-  // Set BEFORE configTime/sntp_init so the first refresh timer uses the reviewed interval.
   esp_sntp_set_sync_interval(SNTP_REFRESH_MS);
   configTime(0,0,NTP_HOSTS[0],NTP_HOSTS[1]);
   Serial.printf("SNTP INIT: hosts=%s,%s interval_ms=%lu expiry_ms=%lu running=%s\n",NTP_HOSTS[0],NTP_HOSTS[1],static_cast<unsigned long>(esp_sntp_get_sync_interval()),static_cast<unsigned long>(CLOCK_EXPIRY_MS),esp_sntp_enabled()?"true":"false");
@@ -369,7 +367,7 @@ void loop() {
   if(!mqtt.connected()) {
     mqttReady.store(false); localOff("MQTT_LOST");
     if(static_cast<uint32_t>(millis()-lastMqttAttempt)>=5000u) {
-      lastMqttAttempt=millis(); ackCount=0; ackHead=0; // Never replay any old ACK or ON after reconnect.
+      lastMqttAttempt=millis(); ackCount=0; ackHead=0;
       if(mqtt.connect(MQTT_HOST,MQTT_PORT)) {
         sessionStarted=millis(); sessionFloor=reliableClock()?utcNow():0;
         localOff(firstConnection?"BOOT":"MQTT_LOST");
@@ -385,11 +383,9 @@ void loop() {
   lastNetworkProgress.store(millis()); mqtt.poll();
   if(!mqtt.connected()) { mqttReady.store(false); localOff("MQTT_LOST"); resetTransport.store(true); return; }
   if(resetTransport.load()) return;
-  // ACK priority over status/telemetry; callbacks may append but cannot overwrite this local copy.
   if(ackCount) { AckMessage message=ackQueue[ackHead]; ackHead=(ackHead+1)%8; --ackCount; publishJson(ackTopic,message.body); }
   if(resetTransport.load()) return;
   sendOffState();
-  // Probe broker round-trip while ON, not just TCP socket state (silent network partitions).
   const uint32_t statusInterval=pumpIsOn()?2000u:STATUS_INTERVAL_MS;
   if(static_cast<uint32_t>(millis()-lastStatus)>=statusInterval) { lastStatus=millis(); publishJson(statusTopic,ONLINE); }
   if(resetTransport.load()) return;

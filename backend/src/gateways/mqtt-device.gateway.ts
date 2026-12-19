@@ -11,12 +11,12 @@ const ackSchema = z.object({ schemaVersion: z.literal(1), commandId: z.string().
 export const pumpStateSchema = z.object({ schemaVersion: z.literal(1), deviceCode: code, actuatorCode: code, state: z.literal("OFF"), reason: z.enum(["MAX_RUNTIME", "BOOT", "MQTT_LOST", "WIFI_LOST", "COMMAND", "PERIODIC"]), recordedAt: z.string().datetime({ offset: true }) }).strict();
 type Waiting = { input: DeviceGatewayInput; timer: ReturnType<typeof setTimeout> };
 
-/** No network/DB dependency; only live, in-memory commands can receive an ACK. */
 export class MqttDeviceGateway implements DeviceGateway {
   private waiting = new Map<string, Waiting>();
   private settling = new Set<Promise<void>>();
   constructor(private transport: CommandTransport, private prefix: string, private clock = () => new Date()) {}
   get pendingCount() { return this.waiting.size; }
+  // Gửi lệnh JSON (commandId, expiresAt, maxRunSeconds) xuống ESP32 qua MQTT và đặt hẹn giờ chờ ACK
   async sendCommand(input: DeviceGatewayInput): Promise<DeviceGatewayResult> {
     const now = this.clock();
     if (!this.transport.connected()) return { success: false, error: "BROKER_UNAVAILABLE" };
@@ -32,11 +32,12 @@ export class MqttDeviceGateway implements DeviceGateway {
       this.transport.publish(`${this.prefix}/devices/${input.deviceCode}/commands/${input.actuatorCode}`, JSON.stringify(payload), error => {
         if (error) void this.settle(input.correlationId, { success: false, error: "PUBLISH_FAILED" }).catch(() => console.error("MQTT publish failure persistence failed"));
         else void input.onPublished?.().catch(() => console.error("MQTT PUBACK persistence failed"));
-        // PUBACK is not an actuator ACK. Keep waiting.
+        // PUBACK chỉ xác nhận Broker đã nhận, tiếp tục chờ ACK thật từ ESP32
       });
     } catch { await this.settle(input.correlationId, { success: false, error: "PUBLISH_FAILED" }); }
     return { success: false, pending: true };
   }
+  // Nhận phản hồi ACK từ ESP32: đối chiếu commandId, hạn dùng -> xác nhận APPLIED hoặc REJECTED
   async handleAck(topic: string, message: Buffer, context: { retain: boolean; receivedAt: Date }) {
     if (context.retain || message.length > 4096) return false;
     let json: unknown; try { json = JSON.parse(message.toString("utf8")); } catch { return false; }

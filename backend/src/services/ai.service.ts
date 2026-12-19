@@ -60,6 +60,21 @@ interface AccountTotals {
   openAlertCount: number;
 }
 
+interface FarmZoneSummary {
+  zoneId: string;
+  zoneName: string;
+  cropCount: number;
+  cropNames: string[];
+  deviceCount: number;
+  onlineDeviceCount: number;
+}
+
+interface FarmBreakdown {
+  farmId: string;
+  farmName: string;
+  zones: FarmZoneSummary[];
+}
+
 interface ZoneContextBundle {
   zoneId: string;
   zoneName: string;
@@ -77,6 +92,7 @@ interface ZoneContextBundle {
   pumpState: string;
   automationRule: { name: string; enabled: boolean; startThreshold: number; stopThreshold: number } | null;
   accountTotals: AccountTotals;
+  farmBreakdown: FarmBreakdown[];
   promptText: string;
 }
 
@@ -232,13 +248,16 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
 
   const accessibleFarms = await prisma.farm.findMany({
     where: farmScopeWhere,
+    orderBy: { name: "asc" },
     select: {
       id: true,
       name: true,
       zones: {
+        orderBy: { name: "asc" },
         select: {
           id: true,
-          _count: { select: { crops: true } },
+          name: true,
+          crops: { select: { name: true, status: true } },
           devices: {
             select: {
               connectionStatus: true,
@@ -262,13 +281,42 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
         })
       : 0;
 
+  const farmBreakdown: FarmBreakdown[] = accessibleFarms.map((f) => ({
+    farmId: f.id,
+    farmName: f.name,
+    zones: f.zones.map((z) => ({
+      zoneId: z.id,
+      zoneName: z.name,
+      cropCount: z.crops.length,
+      cropNames: z.crops.map((c) => c.name),
+      deviceCount: z.devices.length,
+      onlineDeviceCount: z.devices.filter((d) => d.connectionStatus === "ONLINE").length,
+    })),
+  }));
+
+  const farmBreakdownLines =
+    farmBreakdown.length > 0
+      ? farmBreakdown.map((f) => {
+          if (f.zones.length === 0) return `- Trang trại "${f.farmName}": 0 khu vực`;
+          const zoneText = f.zones
+            .map(
+              (z) =>
+                `${z.zoneName}: ${z.cropCount} cây trồng${
+                  z.cropNames.length > 0 ? ` (${z.cropNames.join(", ")})` : ""
+                }, ${z.deviceCount} thiết bị`
+            )
+            .join("; ");
+          return `- Trang trại "${f.farmName}" (${f.zones.length} khu vực): ${zoneText}`;
+        })
+      : ["- Chưa có trang trại nào"];
+
   const allAccessibleDevices = accessibleFarms.flatMap((f) => f.zones.flatMap((z) => z.devices));
   const allAccessiblePumps = allAccessibleDevices.flatMap((d) => d.actuators.map((a) => a.name));
   const accountTotals: AccountTotals = {
     farmCount: accessibleFarms.length,
     farmNames: accessibleFarms.map((f) => f.name),
     zoneCount: accessibleZoneIds.length,
-    cropCount: accessibleFarms.reduce((acc, f) => acc + f.zones.reduce((zAcc, z) => zAcc + z._count.crops, 0), 0),
+    cropCount: accessibleFarms.reduce((acc, f) => acc + f.zones.reduce((zAcc, z) => zAcc + z.crops.length, 0), 0),
     deviceCount: allAccessibleDevices.length,
     onlineDeviceCount: allAccessibleDevices.filter((d) => d.connectionStatus === "ONLINE").length,
     pumpCount: allAccessiblePumps.length,
@@ -279,14 +327,15 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
 
   const promptText = [
     `Tổng quan toàn bộ tài khoản đang đăng nhập: ${accountTotals.farmCount} trang trại (${accountTotals.farmNames.join(", ") || "chưa có"}), ${accountTotals.zoneCount} khu vực, ${accountTotals.cropCount} cây trồng, ${accountTotals.deviceCount} thiết bị (${accountTotals.onlineDeviceCount} trực tuyến), ${accountTotals.sensorCount} cảm biến, ${accountTotals.pumpCount} máy bơm (${accountTotals.pumpNames.join(", ") || "chưa có"}), ${accountTotals.openAlertCount} cảnh báo đang mở.`,
+    `Chi tiết từng trang trại và số cây trồng trong mỗi khu vực:\n${farmBreakdownLines.join("\n")}`,
     `Trang trại đang xem: ${zone.farm.name}${zone.farm.address ? ` (${zone.farm.address})` : ""}`,
     `Khu vực đang xem: ${zone.name}${zone.areaHectares ? ` - diện tích ${zone.areaHectares} ha` : ""}`,
     `Thời điểm phân tích (UTC): ${new Date().toISOString()}`,
-    `Cây trồng trong khu vực:\n${cropLines.join("\n")}`,
-    `Thiết bị IoT trong khu vực:\n${deviceLines.join("\n")}`,
-    `Số liệu cảm biến thực tế:\n${sensorLines.join("\n")}`,
-    `Hệ thống tưới & luật tự động:\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
-    `Cảnh báo đang mở:\n${alertLines.join("\n")}`,
+    `Cây trồng trong khu vực đang xem:\n${cropLines.join("\n")}`,
+    `Thiết bị IoT trong khu vực đang xem:\n${deviceLines.join("\n")}`,
+    `Số liệu cảm biến thực tế tại khu vực đang xem:\n${sensorLines.join("\n")}`,
+    `Hệ thống tưới & luật tự động (giới hạn an toàn phần cứng mỗi lượt bật bơm: tối đa ${env.mqttPumpMaxRunSeconds} giây/lượt):\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
+    `Cảnh báo đang mở tại khu vực đang xem:\n${alertLines.join("\n")}`,
   ].join("\n\n");
 
   const firstActuator = zone.devices.flatMap((d) => d.actuators)[0] ?? null;
@@ -313,6 +362,7 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
     pumpState: firstActuator?.currentState ?? "UNKNOWN",
     automationRule: firstRule,
     accountTotals,
+    farmBreakdown,
     promptText,
   };
 }
@@ -764,7 +814,7 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
 
   // 2. Kiểm tra phạm vi: nông nghiệp + dữ liệu trang trại + hướng dẫn sử dụng hệ thống
   const inDomain =
-    /(tưới|bơm|nước|độ ẩm|ẩm đất|nhiệt độ|nóng|lạnh|ánh sáng|nắng|lux|cây|cà chua|rau|trồng|thu hoạch|bệnh|sâu|lá|phân|đất|cảm biến|thiết bị|esp32|mqtt|cảnh báo|bất thường|ngưỡng|tự động|khu vực|trang trại|môi trường|chỉ số|tình hình|trạng thái|khuyến nghị|đề xuất|phân tích|nông nghiệp|chăm sóc|hệ thống|chức năng|báo cáo|pdf|csv|excel|nhân viên|phân quyền|tài khoản|mật khẩu|otp|đăng nhập|đăng ký|nhật ký|biểu đồ|lịch sử|diện tích|ở đâu|địa chỉ|làm sao|cách |hướng dẫn|thêm |tạo |xóa |sửa |kết nối)/.test(
+    /(tưới|bơm|nước|lượng nước|bao lâu|mấy phút|mấy giây|độ ẩm|ẩm đất|nhiệt độ|nóng|lạnh|ánh sáng|nắng|lux|cây|cà chua|rau|trồng|thu hoạch|bệnh|sâu|lá|phân|đất|cảm biến|thiết bị|esp32|mqtt|cảnh báo|bất thường|ngưỡng|tự động|khu vực|từng khu|mỗi khu|trang trại|môi trường|chỉ số|tình hình|trạng thái|khuyến nghị|đề xuất|phân tích|nông nghiệp|chăm sóc|hệ thống|chức năng|báo cáo|pdf|csv|excel|nhân viên|phân quyền|tài khoản|mật khẩu|otp|đăng nhập|đăng ký|nhật ký|biểu đồ|lịch sử|diện tích|ở đâu|địa chỉ|làm sao|cách |hướng dẫn|thêm |tạo |xóa |sửa |kết nối)/.test(
       q
     );
 
@@ -803,16 +853,31 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
   }
 
   if (/(hệ thống.*(chức năng|làm được|hoạt động)|giới thiệu hệ thống)/.test(q)) {
-    return "Hệ thống Nông nghiệp Thông minh kết nối mạch ESP32 qua giao thức MQTT TLS lên máy chủ Azure và SQL Server, đồng bộ thời gian thực với Website và ứng dụng di động. Các chức năng chính gồm: giám sát 4 cảm biến, xem biểu đồ lịch sử, cảnh báo vượt ngưỡng, điều khiển máy bơm thủ công/tự động, quản lý trang trại-khu vực-cây trồng-nhân viên và xuất báo cáo PDF/CSV.";
+    return "Hệ thống Nông nghiệp Thông minh kết nối mạch ESP32 qua giao thức MQTT TLS lên máy chủ và SQL Server, đồng bộ thời gian thực với Website và ứng dụng di động. Các chức năng chính gồm: giám sát 4 cảm biến, xem biểu đồ lịch sử, cảnh báo vượt ngưỡng, điều khiển máy bơm thủ công/tự động, quản lý trang trại-khu vực-cây trồng-nhân viên và xuất báo cáo PDF/Excel.";
   }
 
-  // 4. Hỏi đáp về DỮ LIỆU THẬT TRONG HỆ THỐNG (Toàn tài khoản + Khu vực đang xem)
+  // 4. Hỏi đáp về DỮ LIỆU THẬT TRONG HỆ THỐNG (Toàn trang trại + Từng khu vực)
   const totals = context.accountTotals;
+  const formatFarmZones = () =>
+    context.farmBreakdown
+      .map((f) => {
+        if (f.zones.length === 0) return `${f.farmName} (0 khu vực)`;
+        const detail = f.zones
+          .map(
+            (z) =>
+              `${z.zoneName}: ${z.cropCount} cây${z.cropNames.length > 0 ? ` (${z.cropNames.join(", ")})` : ""}`
+          )
+          .join("; ");
+        return `${f.farmName} có ${f.zones.length} khu vực — ${detail}`;
+      })
+      .join(" | ");
+
+  if (/(mỗi khu vực|từng khu vực|danh sách khu vực)/.test(q) || (/(mấy khu vực|bao nhiêu khu vực)/.test(q) && /(cây|trồng)/.test(q))) {
+    return `Toàn bộ phạm vi bạn quản lý có ${totals.farmCount} trang trại, ${totals.zoneCount} khu vực và ${totals.cropCount} cây trồng. Chi tiết từng khu vực: ${formatFarmZones()}.`;
+  }
 
   if (/(mấy trang trại|bao nhiêu trang trại|danh sách trang trại|những trang trại)/.test(q)) {
-    return `Hiện tại tài khoản của bạn đang quản lý ${totals.farmCount} trang trại (${
-      totals.farmNames.join(", ") || "chưa có"
-    }) với tổng cộng ${totals.zoneCount} khu vực, ${totals.deviceCount} thiết bị và ${totals.pumpCount} máy bơm. Bạn đang xem ${context.farmName} - ${context.zoneName}.`;
+    return `Hiện tại tài khoản của bạn đang quản lý ${totals.farmCount} trang trại với tổng cộng ${totals.zoneCount} khu vực và ${totals.cropCount} cây trồng (${formatFarmZones()}).`;
   }
 
   if (/(mấy máy bơm|bao nhiêu máy bơm|mấy bơm|bao nhiêu bơm|danh sách máy bơm)/.test(q)) {
@@ -826,14 +891,8 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
     }. ${zonePumpText}`;
   }
 
-  if (/(mấy cây|bao nhiêu cây|trồng cây gì|loại cây|danh sách cây|cây trồng)/.test(q)) {
-    if (context.crops.length === 0) {
-      return `Hiện tại ${context.zoneName} (${context.farmName}) chưa khai báo cây trồng nào (tổng toàn tài khoản đang có ${totals.cropCount} cây trồng). Bạn có thể vào mục Cây trồng để thêm cây trồng mới cho khu vực này.`;
-    }
-    const detail = context.crops
-      .map((c) => `${c.name}${c.variety ? ` (${c.variety})` : ""} - ${CROP_STATUS_LABELS[c.status] ?? c.status}`)
-      .join("; ");
-    return `Hiện tại ${context.zoneName} (${context.farmName}) có ${context.crops.length} cây trồng: ${detail} (tổng toàn tài khoản hiện có ${totals.cropCount} cây trồng).`;
+  if (/(mấy cây|bao nhiêu cây|trồng cây gì|loại cây|danh sách cây|cây trồng)/.test(q) && !/(tưới|nước|bao lâu)/.test(q)) {
+    return `Chi tiết cây trồng theo từng khu vực: ${formatFarmZones()} (tổng cộng ${totals.cropCount} cây trồng).`;
   }
 
   if (/(mấy thiết bị|bao nhiêu thiết bị|thiết bị nào|esp32|online|offline|mấy cảm biến|bao nhiêu cảm biến)/.test(q)) {
@@ -847,10 +906,8 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
   }
 
   if (/(mấy khu vực|bao nhiêu khu vực|diện tích|địa chỉ|ở đâu)/.test(q)) {
-    return `Toàn tài khoản đang có ${totals.zoneCount} khu vực thuộc ${totals.farmCount} trang trại. Riêng ${context.farmName}${
-      context.farmAddress ? ` (tại ${context.farmAddress})` : ""
-    } có ${context.farmZoneCount} khu vực; khu vực đang xem là ${context.zoneName}${
-      context.zoneAreaHectares ? ` với diện tích ${context.zoneAreaHectares} ha` : ""
+    return `Chi tiết các khu vực trong trang trại: ${formatFarmZones()}. Khu vực đang xem là ${context.zoneName}${
+      context.zoneAreaHectares ? ` (diện tích ${context.zoneAreaHectares} ha)` : ""
     }.`;
   }
 
@@ -903,10 +960,25 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
       : `Hiện chưa ghi nhận dữ liệu độ ẩm không khí mới tại ${context.zoneName}.`;
   }
 
-  if (/(tưới|bơm|nước|ẩm đất)/.test(q)) {
-    return `${analysis.irrigationAdvice} Hiện tại máy bơm đang ở trạng thái ${
-      context.pumpState === "ON" ? "Đang bật" : context.pumpState === "OFF" ? "Đang tắt" : "Chưa xác định"
-    }${soil !== null ? `, độ ẩm đất đo được là ${soil}%` : ""}.`;
+  if (/(tưới|bơm|nước|lượng nước|ẩm đất|bao lâu|mấy phút|mấy giây)/.test(q)) {
+    const startTh = context.automationRule?.startThreshold ?? 35;
+    const stopTh = context.automationRule?.stopThreshold ?? 55;
+    const cap = env.mqttPumpMaxRunSeconds;
+    if (soil === null) {
+      return `Hiện chưa có số liệu độ ẩm đất mới tại ${context.zoneName} để ước lượng chính xác thời gian tưới cho ${cropLabel}. Bạn nên kiểm tra cảm biến SOIL_01 trước khi bật bơm (giới hạn an toàn phần cứng hiện tại là tối đa ${cap} giây/lượt).`;
+    }
+    if (soil < startTh) {
+      const deficit = Math.max(5, Math.round(stopTh - soil));
+      const suggestedRounds = deficit >= 25 ? "2–3 lượt" : "1–2 lượt";
+      const totalSeconds = deficit >= 25 ? `${cap * 2}–${cap * 3} giây` : `${cap}–${cap * 2} giây`;
+      return `NÊN TƯỚI NGAY cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang thấp (${soil}%, dưới ngưỡng bật ${startTh}%). Đề xuất tưới khoảng ${totalSeconds} (chia thành ${suggestedRounds}, mỗi lượt ${cap} giây theo giới hạn an toàn máy bơm) hoặc để chế độ tưới tự động chạy tới khi đất đạt ${stopTh}%.`;
+    }
+    if (soil < stopTh) {
+      return `CHƯA CẦN TƯỚI GẤP cho ${cropLabel} vì độ ẩm đất đang ở mức trung bình (${soil}%, nằm trong vùng đệm ${startTh}%–${stopTh}%). Nếu trời nắng nóng${
+        temp !== null && temp > 33 ? ` (hiện ${temp}°C)` : ""
+      }, bạn có thể tưới bổ sung nhẹ 1 lượt khoảng ${cap} giây vào chiều mát; ngược lại cứ giữ nguyên và theo dõi.`;
+    }
+    return `KHÔNG CẦN TƯỚI THÊM cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang đủ ẩm (${soil}%, đã đạt từ ngưỡng tắt ${stopTh}% trở lên). Nên giữ máy bơm ở trạng thái tắt để tránh úng rễ.`;
   }
 
   if (/(bất thường|cảnh báo|lỗi|nguy)/.test(q)) {
@@ -984,8 +1056,8 @@ export const aiService = {
 
     const systemInstruction =
       "Bạn là trợ lý AI của Hệ thống Nông nghiệp Thông minh IoT, trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu). " +
-      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Số liệu cảm biến, cây trồng, thiết bị, cảnh báo, tưới tiêu của khu vực dựa trên dữ liệu thực tế được cung cấp; " +
-      "(2) Hướng dẫn sử dụng hệ thống (tạo trang trại/khu vực/cây trồng, thêm thiết bị ESP32 và cảm biến TEMP_01/HUM_01/LIGHT_01/SOIL_01/PUMP_01, cài đặt tưới tự động hai ngưỡng, phân quyền nhân viên ADMIN/FARM_OWNER/STAFF, xuất báo cáo PDF/CSV, xác thực OTP qua email). " +
+      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Toàn bộ thông tin trong phạm vi trang trại của người dùng — bao gồm danh sách trang trại, số khu vực, số lượng và tên cây trồng trong từng khu vực, thiết bị, cảnh báo, số liệu cảm biến thực tế và tư vấn lượng nước (nên tưới hay không, nên tưới bao lâu theo độ ẩm đất, loại cây, ngưỡng tưới và giới hạn an toàn mỗi lượt bơm); " +
+      "(2) Hướng dẫn sử dụng hệ thống (tạo trang trại/khu vực/cây trồng, thêm thiết bị ESP32 và cảm biến TEMP_01/HUM_01/LIGHT_01/SOIL_01/PUMP_01, cài đặt tưới tự động hai ngưỡng, phân quyền nhân viên ADMIN/FARM_OWNER/STAFF, xuất báo cáo PDF/Excel, xác thực OTP qua email). " +
       "Nếu người dùng hỏi các chủ đề hoàn toàn ngoài lề (như ngày giờ chung, giải trí, toán học, tin tức...), hãy lịch sự từ chối ngắn gọn trong 1-2 câu và gợi ý họ hỏi về trang trại hoặc cách dùng hệ thống. " +
       "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";
 

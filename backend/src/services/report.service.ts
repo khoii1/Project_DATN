@@ -111,9 +111,7 @@ async function buildExcel(
   workbook.creator = 'Smart Agriculture IoT';
   workbook.created = new Date();
 
-  const sheet = workbook.addWorksheet(sheetName, {
-    views: [{ state: 'frozen', ySplit: 4 }],
-  });
+  const sheet = workbook.addWorksheet(sheetName);
 
   const colCount = columns.length;
   const thinBorder: Partial<ExcelJS.Borders> = {
@@ -190,11 +188,11 @@ async function buildExcel(
     });
   });
 
-  // Tự động căn độ rộng từng cột để hiển thị rõ toàn bộ nội dung
+  // Tự động căn độ rộng từng cột (chừa khoảng cho nút lọc AutoFilter để không che chữ tiêu đề)
   columns.forEach((col, index) => {
-    const minW = col.minWidth ?? 12;
-    const maxW = col.maxWidth ?? 42;
-    sheet.getColumn(index + 1).width = Math.min(maxW, Math.max(minW, maxLengths[index] + 4));
+    const minW = col.minWidth ?? 14;
+    const maxW = col.maxWidth ?? 46;
+    sheet.getColumn(index + 1).width = Math.min(maxW, Math.max(minW, maxLengths[index] + 7));
   });
 
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: colCount } };

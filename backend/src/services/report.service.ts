@@ -16,7 +16,7 @@ async function scope(query: ReportQuery, actor: Actor): Promise<ReportScope> {
     const zone = await prisma.zone.findFirst({ where: { id: query.zoneId, farmId: { in: farmIds }, ...(query.farmId ? { farmId: query.farmId } : {}) }, select: { id: true } });
     if (!zone) throw new AppError(404, 'Không tìm thấy khu vực');
   }
-  return { farmIds, farmId: query.farmId, zoneId: query.zoneId, from: query.from, to: query.to };
+  return { farmIds, farmId: query.farmId, zoneId: query.zoneId, from: query.from, to: query.to, dates: query.dates };
 }
 
 const sensorTypeLabels: Record<string, string> = {
@@ -101,9 +101,35 @@ function badgeStyleFor(text: string): { fill: string; font: string } | null {
   }
 }
 
+function formatYmdToVn(ymd: string): string {
+  const [y, m, d] = ymd.split('-');
+  return d && m && y ? `${d}/${m}/${y}` : ymd;
+}
+
+function formatDateOnlyVn(date: Date): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
+function buildPeriodLabel(scope: ReportScope): string {
+  if (scope.dates && scope.dates.length > 0) {
+    const shown = scope.dates.slice(0, 8).map(formatYmdToVn).join(', ');
+    const extra = scope.dates.length > 8 ? ` (+${scope.dates.length - 8} ngày)` : '';
+    return `Các ngày đã chọn: ${shown}${extra}`;
+  }
+  const fromStr = formatDateOnlyVn(scope.from);
+  const toStr = formatDateOnlyVn(scope.to);
+  return fromStr === toStr ? `Ngày: ${fromStr}` : `Từ ${fromStr} đến ${toStr}`;
+}
+
 async function buildExcel(
   sheetName: string,
   title: string,
+  periodLabel: string,
   columns: ExcelColumnSpec[],
   rows: unknown[][],
 ): Promise<Buffer> {
@@ -130,10 +156,10 @@ async function buildExcel(
   titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
   sheet.getRow(1).height = 30;
 
-  // Dòng 2: Thông tin ngày xuất & tổng số bản ghi
+  // Dòng 2: Thông tin kỳ báo cáo, ngày xuất & tổng số bản ghi
   sheet.mergeCells(2, 1, 2, colCount);
   const metaCell = sheet.getCell(2, 1);
-  metaCell.value = `Ngày xuất: ${formatVnDate(new Date())} (GMT+7)  •  Tổng số bản ghi: ${rows.length.toLocaleString('vi-VN')}`;
+  metaCell.value = `${periodLabel}  •  Ngày xuất: ${formatVnDate(new Date())} (GMT+7)  •  Tổng số bản ghi: ${rows.length.toLocaleString('vi-VN')}`;
   metaCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF065F46' } };
   metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
   metaCell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -213,6 +239,7 @@ export const reportService = {
   async automation(query: ReportQuery, actor: Actor) { return reportRepository.automation(await scope(query, actor)); },
   async export(query: ReportExportQuery, actor: Actor) {
     const reportScope = await scope(query, actor);
+    const periodLabel = buildPeriodLabel(reportScope);
     let content: Buffer;
     if (query.type === 'sensor-readings') {
       const takeLimit = query.limit ?? 500;
@@ -220,6 +247,7 @@ export const reportService = {
       content = await buildExcel(
         'DuLieuCamBien',
         'BÁO CÁO DỮ LIỆU CẢM BIẾN — HỆ THỐNG NÔNG NGHIỆP THÔNG MINH',
+        periodLabel,
         [
           { header: 'Thời gian đo (GMT+7)', align: 'center', minWidth: 22 },
           { header: 'Trang trại', minWidth: 16 },
@@ -240,6 +268,7 @@ export const reportService = {
       content = await buildExcel(
         'CanhBao',
         'BÁO CÁO CẢNH BÁO MÔI TRƯỜNG — HỆ THỐNG NÔNG NGHIỆP THÔNG MINH',
+        periodLabel,
         [
           { header: 'Thời gian phát hiện', align: 'center', minWidth: 22 },
           { header: 'Thời gian xử lý', align: 'center', minWidth: 22 },
@@ -265,6 +294,7 @@ export const reportService = {
       content = await buildExcel(
         'LenhTuoi',
         'BÁO CÁO LỊCH SỬ LỆNH ĐIỀU KHIỂN TƯỚI — HỆ THỐNG NÔNG NGHIỆP THÔNG MINH',
+        periodLabel,
         [
           { header: 'Thời gian gửi lệnh', align: 'center', minWidth: 22 },
           { header: 'Thời gian hoàn tất', align: 'center', minWidth: 22 },
@@ -287,6 +317,7 @@ export const reportService = {
       content = await buildExcel(
         'NhatKyHoatDong',
         'BÁO CÁO NHẬT KÝ HOẠT ĐỘNG — HỆ THỐNG NÔNG NGHIỆP THÔNG MINH',
+        periodLabel,
         [
           { header: 'Thời gian', align: 'center', minWidth: 22 },
           { header: 'Người dùng', minWidth: 18 },

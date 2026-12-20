@@ -16,6 +16,18 @@ const labels: Record<string, string> = { TEMP: 'Nhiệt độ', AIR_HUMIDITY: '�
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 const number = (value: number | null | undefined, digits = 1) => value == null || !Number.isFinite(value) ? '—' : new Intl.NumberFormat('vi-VN', { maximumFractionDigits: digits }).format(value);
 const dateOnly = (value: string | Date) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
+const formatPeriodText = (query: ReportQuery) => {
+  if (query.dates) {
+    const formatted = query.dates.split(',').filter(Boolean).map((d) => {
+      const [y, m, day] = d.split('-');
+      return day && m && y ? `${day}/${m}/${y}` : d;
+    });
+    return formatted.length > 0 ? formatted.join(', ') : `${dateOnly(query.from)} – ${dateOnly(query.to)}`;
+  }
+  const fromStr = dateOnly(query.from);
+  const toStr = dateOnly(query.to);
+  return fromStr === toStr ? fromStr : `${fromStr} – ${toStr}`;
+};
 const dateTime = (value: string | Date) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
 
 interface BarValue { label: string; value: number | null; color: string }
@@ -74,13 +86,13 @@ export function buildVisualReport(data: VisualReportData): string {
       a{color:inherit}
     }@media screen and (max-width:650px){.sheet{padding:18px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.toolbar{flex-wrap:wrap}}
     </style></head><body><div class="toolbar"><span>Bản báo cáo trực quan · Chọn <b>Lưu dưới dạng PDF</b> trong hộp thoại in.</span><button id="print-report" type="button">In / Lưu PDF</button></div>
-    <main><section class="sheet"><header class="heading"><p class="brand">SMART AGRICULTURE</p><h1>Báo cáo tổng hợp nông nghiệp</h1><p class="scope">Kỳ báo cáo: <b>${escapeHtml(dateOnly(data.query.from))} – ${escapeHtml(dateOnly(data.query.to))}</b><br>Phạm vi: <b>${escapeHtml(data.farmName)}</b> · ${escapeHtml(data.zoneName)}<br>Ngày xuất: ${escapeHtml(dateTime(generatedAt))}</p></header>
+    <main><section class="sheet"><header class="heading"><p class="brand">SMART AGRICULTURE</p><h1>Báo cáo tổng hợp nông nghiệp</h1><p class="scope">Kỳ báo cáo: <b>${escapeHtml(formatPeriodText(data.query))}</b><br>Phạm vi: <b>${escapeHtml(data.farmName)}</b> · ${escapeHtml(data.zoneName)}<br>Ngày xuất: ${escapeHtml(dateTime(generatedAt))}</p></header>
     <h2>Tổng quan hệ thống</h2><p class="muted">Thống kê tổng hợp tài nguyên, trạng thái thiết bị và hoạt động tưới trong kỳ báo cáo.</p><div class="metrics">
     ${metric('Trang trại / Khu vực', o.farmCount, `${o.zoneCount} khu vực · ${o.cropCount} cây trồng`)}${metric('Thiết bị', o.deviceCount, `${o.deviceOnline} trực tuyến · ${o.deviceOffline} ngoại tuyến`)}${metric('Cảm biến', o.sensorCount, `${number(o.sensorReadingCount, 0)} phép đo trong kỳ`)}
     ${metric('Cảnh báo mới trong kỳ', o.newAlertCount, `${o.activeAlertCount} cảnh báo đang mở`)}${metric('Lệnh tưới trong kỳ', i.totalCommands, `${i.manualCommands} thủ công · ${i.automationCommands} tự động`)}${metric('Quy tắc tự động', automation.totalRules, `${automation.enabledRules} đang bật`)}
     </div><section class="section"><h2>Chỉ số môi trường trong kỳ</h2><p class="muted">Giá trị thấp nhất, trung bình và cao nhất ghi nhận được theo từng loại cảm biến.</p><div class="grid">${sensorCards || '<div class="empty">Không có dữ liệu cảm biến trong khoảng đã chọn.</div>'}</div></section>
     <div class="sheet-end"><footer class="footer"><span>Smart Agriculture · Báo cáo tổng quan và môi trường.</span><span>Trang 1 / 2</span></footer></div></section>
-    <section class="sheet"><header class="heading"><p class="brand">SMART AGRICULTURE</p><h1>Cảnh báo và hoạt động tưới</h1><p class="scope"><b>${escapeHtml(data.farmName)}</b> · ${escapeHtml(data.zoneName)} · Kỳ báo cáo: ${escapeHtml(dateOnly(data.query.from))} – ${escapeHtml(dateOnly(data.query.to))}</p></header>
+    <section class="sheet"><header class="heading"><p class="brand">SMART AGRICULTURE</p><h1>Cảnh báo và hoạt động tưới</h1><p class="scope"><b>${escapeHtml(data.farmName)}</b> · ${escapeHtml(data.zoneName)} · Kỳ báo cáo: ${escapeHtml(formatPeriodText(data.query))}</p></header>
     <div class="grid"><article class="panel"><h3>Mức độ cảnh báo phát sinh</h3>${chart('Mức độ cảnh báo', [{ label: 'Thông tin', value: a.info, color: '#60a5fa' }, { label: 'Cảnh báo', value: a.warning, color: '#f6b34f' }, { label: 'Nghiêm trọng', value: a.critical, color: '#ef7070' }])}<p class="caption">${number(a.totalOpened, 0)} phát sinh · ${number(a.totalResolved, 0)} đã xử lý · Xử lý trung bình: ${number(a.averageResolutionMinutes)} phút</p></article>
     <article class="panel"><h3>Nguồn lệnh tưới</h3>${chart('Nguồn lệnh tưới', [{ label: 'Thủ công', value: i.manualCommands, color: '#60a5fa' }, { label: 'Tự động', value: i.automationCommands, color: '#a78bfa' }])}<p class="caption">Tổng ${number(i.totalCommands, 0)} lệnh trong kỳ</p></article>
     <article class="panel"><h3>Kết quả xử lý lệnh</h3>${chart('Kết quả xử lý lệnh', [{ label: 'Thành công', value: i.successfulCommands, color: '#16a36b' }, { label: 'Thất bại', value: i.failedCommands, color: '#ef7070' }, { label: 'Đang chờ', value: i.pendingCommands, color: '#f6b34f' }])}<p class="caption">Tỉ lệ thành công: ${i.successRate == null ? '—' : `${number(i.successRate * 100)}%`}</p></article>

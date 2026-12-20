@@ -3,9 +3,23 @@ import { z } from 'zod';
 
 const isoDate = z.string().datetime({ offset: true }).transform((value) => new Date(value));
 
+const dateList = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => {
+    if (!value) return undefined;
+    const items = [...new Set(value.split(',').map((item) => item.trim()).filter(Boolean))].sort();
+    return items.length ? items : undefined;
+  })
+  .refine((items) => !items || (items.length <= 60 && items.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))), {
+    message: 'Danh sách ngày không hợp lệ (tối đa 60 ngày, định dạng YYYY-MM-DD)',
+  });
+
 const rangeFields = {
   from: isoDate,
   to: isoDate,
+  dates: dateList,
   farmId: z.string().trim().min(1).optional(),
   zoneId: z.string().trim().min(1).optional(),
 };

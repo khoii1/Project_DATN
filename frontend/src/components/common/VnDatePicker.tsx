@@ -59,13 +59,16 @@ export function VnDateInput({ value, onChange, ariaLabel, disabled }: VnDateInpu
   }, [open]);
 
   const cells = buildCalendarCells(viewYear, viewMonth);
-  const todayYmd = dateToYmd(new Date());
+  const today = new Date();
+  const todayYmd = dateToYmd(today);
+  const atMaxMonth = viewYear > today.getFullYear() || (viewYear === today.getFullYear() && viewMonth >= today.getMonth());
 
   const prevMonth = () => {
     if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); }
     else setViewMonth((m) => m - 1);
   };
   const nextMonth = () => {
+    if (atMaxMonth) return;
     if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
     else setViewMonth((m) => m + 1);
   };
@@ -92,7 +95,7 @@ export function VnDateInput({ value, onChange, ariaLabel, disabled }: VnDateInpu
             <span className="text-sm font-bold text-slate-800">
               Tháng {String(viewMonth + 1).padStart(2, '0')} / {viewYear}
             </span>
-            <button type="button" onClick={nextMonth} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Tháng sau">
+            <button type="button" disabled={atMaxMonth} onClick={nextMonth} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30" aria-label="Tháng sau">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -100,26 +103,29 @@ export function VnDateInput({ value, onChange, ariaLabel, disabled }: VnDateInpu
             {WEEKDAYS.map((w) => <span key={w} className="py-1">{w}</span>)}
           </div>
           <div className="grid grid-cols-7 gap-1">
-            {cells.map((cell, idx) =>
-              cell ? (
+            {cells.map((cell, idx) => {
+              if (!cell) return <span key={`empty-${idx}`} />;
+              const isFuture = cell.ymd > todayYmd;
+              return (
                 <button
                   key={cell.ymd}
                   type="button"
-                  onClick={() => { onChange(cell.ymd); setOpen(false); }}
+                  disabled={isFuture}
+                  onClick={() => { if (!isFuture) { onChange(cell.ymd); setOpen(false); } }}
                   className={`h-8 rounded-lg text-xs font-semibold transition ${
-                    cell.ymd === value
-                      ? 'bg-brand-600 text-white shadow-sm'
-                      : cell.ymd === todayYmd
-                        ? 'border border-brand-500 text-brand-700 hover:bg-brand-50'
-                        : 'text-slate-700 hover:bg-slate-100'
+                    isFuture
+                      ? 'cursor-not-allowed text-slate-300'
+                      : cell.ymd === value
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : cell.ymd === todayYmd
+                          ? 'border border-brand-500 text-brand-700 hover:bg-brand-50'
+                          : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   {cell.day}
                 </button>
-              ) : (
-                <span key={`empty-${idx}`} />
-              )
-            )}
+              );
+            })}
           </div>
         </div>
       )}
@@ -150,9 +156,11 @@ export function VnMultiDatePicker({ selectedDates, onChange }: VnMultiDatePicker
 
   const selectedSet = new Set(selectedDates);
   const todayYmd = dateToYmd(now);
+  const atMaxMonth = viewYear > now.getFullYear() || (viewYear === now.getFullYear() && viewMonth >= now.getMonth());
   const cells = buildCalendarCells(viewYear, viewMonth);
 
   const toggleDate = (ymd: string) => {
+    if (ymd > todayYmd) return;
     if (selectedSet.has(ymd)) {
       onChange(selectedDates.filter((d) => d !== ymd));
     } else {
@@ -165,6 +173,7 @@ export function VnMultiDatePicker({ selectedDates, onChange }: VnMultiDatePicker
     else setViewMonth((m) => m - 1);
   };
   const nextMonth = () => {
+    if (atMaxMonth) return;
     if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
     else setViewMonth((m) => m + 1);
   };
@@ -199,37 +208,40 @@ export function VnMultiDatePicker({ selectedDates, onChange }: VnMultiDatePicker
             <span className="text-sm font-bold text-slate-800">
               Tháng {String(viewMonth + 1).padStart(2, '0')} / {viewYear}
             </span>
-            <button type="button" onClick={nextMonth} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Tháng sau">
+            <button type="button" disabled={atMaxMonth} onClick={nextMonth} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30" aria-label="Tháng sau">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
           <p className="mb-2 text-[11px] text-slate-500">
-            Nhấn vào từng ngày muốn xuất (có thể chọn nhiều ngày không liên tiếp).
+            Nhấn vào từng ngày muốn xuất (tối đa đến hôm nay, có thể chọn nhiều ngày không liên tiếp).
           </p>
           <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-bold text-slate-400">
             {WEEKDAYS.map((w) => <span key={w} className="py-1">{w}</span>)}
           </div>
           <div className="grid grid-cols-7 gap-1">
-            {cells.map((cell, idx) =>
-              cell ? (
+            {cells.map((cell, idx) => {
+              if (!cell) return <span key={`empty-${idx}`} />;
+              const isFuture = cell.ymd > todayYmd;
+              return (
                 <button
                   key={cell.ymd}
                   type="button"
+                  disabled={isFuture}
                   onClick={() => toggleDate(cell.ymd)}
                   className={`h-8 rounded-lg text-xs font-semibold transition ${
-                    selectedSet.has(cell.ymd)
-                      ? 'bg-brand-600 text-white shadow-sm'
-                      : cell.ymd === todayYmd
-                        ? 'border border-brand-500 text-brand-700 hover:bg-brand-50'
-                        : 'text-slate-700 hover:bg-slate-100'
+                    isFuture
+                      ? 'cursor-not-allowed text-slate-300'
+                      : selectedSet.has(cell.ymd)
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : cell.ymd === todayYmd
+                          ? 'border border-brand-500 text-brand-700 hover:bg-brand-50'
+                          : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   {cell.day}
                 </button>
-              ) : (
-                <span key={`empty-${idx}`} />
-              )
-            )}
+              );
+            })}
           </div>
           <div className="mt-3 flex items-center justify-between border-t pt-2.5">
             <button

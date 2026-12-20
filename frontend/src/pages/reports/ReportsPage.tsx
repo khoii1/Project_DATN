@@ -116,13 +116,28 @@ export function ReportsPage() {
   const alertChart = alerts ? [{ name: 'Thông tin', value: alerts.info, fill: '#3b82f6' }, { name: 'Cảnh báo', value: alerts.warning, fill: '#f59e0b' }, { name: 'Nghiêm trọng', value: alerts.critical, fill: '#ef4444' }] : [];
   const commandChart = irrigation ? [{ name: 'Nguồn lệnh', 'Thủ công': irrigation.manualCommands, 'Tự động': irrigation.automationCommands }] : [];
 
+  const appliedPeriodText = query.dates
+    ? query.dates.split(',').filter(Boolean).map(formatYmdToDmy).join(', ')
+    : fromDate === toDate
+      ? formatYmdToDmy(fromDate)
+      : `${formatYmdToDmy(fromDate)} – ${formatYmdToDmy(toDate)}`;
+
   return <div className="space-y-6">
     <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><PageHeader title="Báo cáo và phân tích" description="Tổng hợp dữ liệu vận hành, môi trường, cảnh báo và hệ thống tưới theo khoảng thời gian." eyebrow="Tổng hợp và thống kê" /><div className="flex flex-wrap gap-2"><button disabled={!canExport} onClick={exportVisualReport} className="flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"><Download className="h-4 w-4" />Xuất báo cáo PDF</button><ExportButton label="Cảm biến" disabled={!canExport} loading={exporting === 'sensor-readings'} onClick={() => void download('sensor-readings')} /><ExportButton label="Cảnh báo" disabled={!canExport} loading={exporting === 'alerts'} onClick={() => void download('alerts')} /><ExportButton label="Lệnh tưới" disabled={!canExport} loading={exporting === 'device-commands'} onClick={() => void download('device-commands')} /></div></div>
-    <p className="text-sm text-slate-500">
-      {!dateConfirmed
-        ? 'Vui lòng chọn ngày lọc bên dưới và nhấn "Áp dụng" để mở khóa các nút xuất báo cáo PDF / Excel.'
-        : 'Báo cáo PDF gồm biểu đồ và chỉ số tổng hợp. Chọn “Lưu dưới dạng PDF” trong hộp thoại in; file Excel (.xlsx) dùng cho dữ liệu chi tiết có định dạng bảng.'}
-    </p>
+    {dateConfirmed ? (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-medium text-emerald-900">
+        <span className="font-bold text-brand-700">Đang áp dụng:</span>
+        <span>{appliedPeriodText}</span>
+        <span className="text-emerald-400">•</span>
+        <span>{appliedScope.farmName}</span>
+        <span className="text-emerald-400">•</span>
+        <span>{appliedScope.zoneName}</span>
+      </div>
+    ) : (
+      <p className="text-sm text-slate-500">
+        Vui lòng chọn ngày lọc bên dưới và nhấn &quot;Áp dụng&quot; để mở khóa các nút xuất báo cáo PDF / Excel.
+      </p>
+    )}
     <section className="surface-card space-y-3 p-4 sm:p-5">
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
         <select aria-label="Khoảng thời gian báo cáo" value={preset} onChange={(event) => selectPreset(event.target.value as Preset)} className="h-11 rounded-xl border px-3 text-sm">

@@ -334,7 +334,7 @@ async function buildZoneContext(zoneId: string, actor: ResourceActor): Promise<Z
     `Cây trồng trong khu vực đang xem:\n${cropLines.join("\n")}`,
     `Thiết bị IoT trong khu vực đang xem:\n${deviceLines.join("\n")}`,
     `Số liệu cảm biến thực tế tại khu vực đang xem:\n${sensorLines.join("\n")}`,
-    `Hệ thống tưới & luật tự động (giới hạn an toàn phần cứng mỗi lượt bật bơm: tối đa ${env.mqttPumpMaxRunSeconds} giây/lượt):\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
+    `Hệ thống tưới & luật tự động:\n${pumpLines.length > 0 ? pumpLines.join("\n") : "- Chưa gắn máy bơm"}`,
     `Cảnh báo đang mở tại khu vực đang xem:\n${alertLines.join("\n")}`,
   ].join("\n\n");
 
@@ -963,20 +963,18 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
   if (/(tưới|bơm|nước|lượng nước|ẩm đất|bao lâu|mấy phút|mấy giây)/.test(q)) {
     const startTh = context.automationRule?.startThreshold ?? 35;
     const stopTh = context.automationRule?.stopThreshold ?? 55;
-    const cap = env.mqttPumpMaxRunSeconds;
     if (soil === null) {
-      return `Hiện chưa có số liệu độ ẩm đất mới tại ${context.zoneName} để ước lượng chính xác thời gian tưới cho ${cropLabel}. Bạn nên kiểm tra cảm biến SOIL_01 trước khi bật bơm (giới hạn an toàn phần cứng hiện tại là tối đa ${cap} giây/lượt).`;
+      return `Hiện chưa có số liệu độ ẩm đất mới tại ${context.zoneName} để ước lượng chính xác thời gian tưới cho ${cropLabel}. Bạn nên kiểm tra cảm biến SOIL_01 trước khi bật bơm.`;
     }
     if (soil < startTh) {
       const deficit = Math.max(5, Math.round(stopTh - soil));
-      const suggestedRounds = deficit >= 25 ? "2–3 lượt" : "1–2 lượt";
-      const totalSeconds = deficit >= 25 ? `${cap * 2}–${cap * 3} giây` : `${cap}–${cap * 2} giây`;
-      return `NÊN TƯỚI NGAY cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang thấp (${soil}%, dưới ngưỡng bật ${startTh}%). Đề xuất tưới khoảng ${totalSeconds} (chia thành ${suggestedRounds}, mỗi lượt ${cap} giây theo giới hạn an toàn máy bơm) hoặc để chế độ tưới tự động chạy tới khi đất đạt ${stopTh}%.`;
+      const suggestedDuration = deficit >= 30 ? "5–10 phút" : deficit >= 15 ? "3–5 phút" : "1–3 phút";
+      return `NÊN TƯỚI NGAY cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang thấp (${soil}%, dưới ngưỡng bật ${startTh}%). Bạn nên bật bơm tưới khoảng ${suggestedDuration} (hoặc bật chế độ tưới tự động để máy bơm chạy đến khi độ ẩm đất đạt ${stopTh}% rồi tự tắt).`;
     }
     if (soil < stopTh) {
       return `CHƯA CẦN TƯỚI GẤP cho ${cropLabel} vì độ ẩm đất đang ở mức trung bình (${soil}%, nằm trong vùng đệm ${startTh}%–${stopTh}%). Nếu trời nắng nóng${
         temp !== null && temp > 33 ? ` (hiện ${temp}°C)` : ""
-      }, bạn có thể tưới bổ sung nhẹ 1 lượt khoảng ${cap} giây vào chiều mát; ngược lại cứ giữ nguyên và theo dõi.`;
+      }, bạn có thể tưới bổ sung nhẹ khoảng 1–2 phút vào chiều mát; ngược lại cứ giữ nguyên và theo dõi.`;
     }
     return `KHÔNG CẦN TƯỚI THÊM cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang đủ ẩm (${soil}%, đã đạt từ ngưỡng tắt ${stopTh}% trở lên). Nên giữ máy bơm ở trạng thái tắt để tránh úng rễ.`;
   }
@@ -1056,7 +1054,7 @@ export const aiService = {
 
     const systemInstruction =
       "Bạn là trợ lý AI của Hệ thống Nông nghiệp Thông minh IoT, trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu). " +
-      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Toàn bộ thông tin trong phạm vi trang trại của người dùng — bao gồm danh sách trang trại, số khu vực, số lượng và tên cây trồng trong từng khu vực, thiết bị, cảnh báo, số liệu cảm biến thực tế và tư vấn lượng nước (nên tưới hay không, nên tưới bao lâu theo độ ẩm đất, loại cây, ngưỡng tưới và giới hạn an toàn mỗi lượt bơm); " +
+      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Toàn bộ thông tin trong phạm vi trang trại của người dùng — bao gồm danh sách trang trại, số khu vực, số lượng và tên cây trồng trong từng khu vực, thiết bị, cảnh báo, số liệu cảm biến thực tế và tư vấn lượng nước (nên tưới hay không, nên tưới bao lâu theo độ ẩm đất, nhiệt độ, loại cây và ngưỡng tưới); " +
       "(2) Hướng dẫn sử dụng hệ thống (tạo trang trại/khu vực/cây trồng, thêm thiết bị ESP32 và cảm biến TEMP_01/HUM_01/LIGHT_01/SOIL_01/PUMP_01, cài đặt tưới tự động hai ngưỡng, phân quyền nhân viên ADMIN/FARM_OWNER/STAFF, xuất báo cáo PDF/Excel, xác thực OTP qua email). " +
       "Nếu người dùng hỏi các chủ đề hoàn toàn ngoài lề (như ngày giờ chung, giải trí, toán học, tin tức...), hãy lịch sự từ chối ngắn gọn trong 1-2 câu và gợi ý họ hỏi về trang trại hoặc cách dùng hệ thống. " +
       "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";

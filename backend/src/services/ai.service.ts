@@ -964,19 +964,19 @@ function buildFallbackChatAnswer(context: ZoneContextBundle, question: string): 
     const startTh = context.automationRule?.startThreshold ?? 35;
     const stopTh = context.automationRule?.stopThreshold ?? 55;
     if (soil === null) {
-      return `Hiện chưa có số liệu độ ẩm đất mới tại ${context.zoneName} để ước lượng chính xác thời gian tưới cho ${cropLabel}. Bạn nên kiểm tra cảm biến SOIL_01 trước khi bật bơm.`;
+      return `Hiện tại mình chưa nhận được chỉ số độ ẩm đất mới ở ${context.zoneName}. Thông thường với ${cropLabel}, bạn nên tưới đều vào sáng sớm và chiều mát, mỗi lần khoảng 5–10 phút để giữ đất ẩm vừa phải quanh gốc.`;
     }
     if (soil < startTh) {
       const deficit = Math.max(5, Math.round(stopTh - soil));
-      const suggestedDuration = deficit >= 30 ? "5–10 phút" : deficit >= 15 ? "3–5 phút" : "1–3 phút";
-      return `NÊN TƯỚI NGAY cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang thấp (${soil}%, dưới ngưỡng bật ${startTh}%). Bạn nên bật bơm tưới khoảng ${suggestedDuration} (hoặc bật chế độ tưới tự động để máy bơm chạy đến khi độ ẩm đất đạt ${stopTh}% rồi tự tắt).`;
+      const suggestedDuration = deficit >= 30 ? "5–10 phút" : deficit >= 15 ? "3–5 phút" : "2–3 phút";
+      return `Đất ở ${context.zoneName} hiện đang khá khô (độ ẩm khoảng ${soil}%), nên bạn cần tưới bổ sung cho ${cropLabel} ngay bây giờ. Bạn có thể tưới khoảng ${suggestedDuration} (tầm 1–2 lít nước cho mỗi gốc trưởng thành), chia đều quanh gốc để đất thấm ẩm sâu khoảng ${stopTh}% là đẹp nhất.`;
     }
     if (soil < stopTh) {
-      return `CHƯA CẦN TƯỚI GẤP cho ${cropLabel} vì độ ẩm đất đang ở mức trung bình (${soil}%, nằm trong vùng đệm ${startTh}%–${stopTh}%). Nếu trời nắng nóng${
-        temp !== null && temp > 33 ? ` (hiện ${temp}°C)` : ""
-      }, bạn có thể tưới bổ sung nhẹ khoảng 1–2 phút vào chiều mát; ngược lại cứ giữ nguyên và theo dõi.`;
+      return `Độ ẩm đất ở ${context.zoneName} đang ở mức trung bình (${soil}%), ${cropLabel} chưa bị thiếu nước gấp. Nếu trời nắng nóng${
+        temp !== null && temp > 33 ? ` (${temp}°C)` : ""
+      }, bạn chỉ cần tưới nhẹ khoảng 2–3 phút vào chiều mát cho mát rễ, còn không thì cứ theo dõi thêm nhé.`;
     }
-    return `KHÔNG CẦN TƯỚI THÊM cho ${cropLabel} vì độ ẩm đất tại ${context.zoneName} đang đủ ẩm (${soil}%, đã đạt từ ngưỡng tắt ${stopTh}% trở lên). Nên giữ máy bơm ở trạng thái tắt để tránh úng rễ.`;
+    return `Đất ở ${context.zoneName} hiện đã khá ẩm (${soil}%), nên bạn chưa cần tưới thêm cho ${cropLabel} lúc này để tránh ngập úng và nấm rễ. Đợi đất se khô bớt rồi hãy tưới lại vào sáng sớm hoặc chiều mát.`;
   }
 
   if (/(bất thường|cảnh báo|lỗi|nguy)/.test(q)) {
@@ -1053,11 +1053,13 @@ export const aiService = {
     const context = await buildZoneContext(zoneId, actor);
 
     const systemInstruction =
-      "Bạn là trợ lý AI của Hệ thống Nông nghiệp Thông minh IoT, trả lời ngắn gọn, thực tế bằng tiếng Việt (tối đa 4-5 câu). " +
-      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Toàn bộ thông tin trong phạm vi trang trại của người dùng — bao gồm danh sách trang trại, số khu vực, số lượng và tên cây trồng trong từng khu vực, thiết bị, cảnh báo, số liệu cảm biến thực tế và tư vấn lượng nước (nên tưới hay không, nên tưới bao lâu theo độ ẩm đất, nhiệt độ, loại cây và ngưỡng tưới); " +
-      "(2) Hướng dẫn sử dụng hệ thống (tạo trang trại/khu vực/cây trồng, thêm thiết bị ESP32 và cảm biến TEMP_01/HUM_01/LIGHT_01/SOIL_01/PUMP_01, cài đặt tưới tự động hai ngưỡng, phân quyền nhân viên ADMIN/FARM_OWNER/STAFF, xuất báo cáo PDF/Excel, xác thực OTP qua email). " +
-      "Nếu người dùng hỏi các chủ đề hoàn toàn ngoài lề (như ngày giờ chung, giải trí, toán học, tin tức...), hãy lịch sự từ chối ngắn gọn trong 1-2 câu và gợi ý họ hỏi về trang trại hoặc cách dùng hệ thống. " +
-      "Không dùng ký hiệu markdown phức tạp (không dùng bảng, không dùng tiêu đề #).";
+      "Bạn là kỹ sư nông nghiệp đồng hành cùng chủ trang trại, nói chuyện bằng tiếng Việt tự nhiên, gần gũi và đi thẳng vào trọng tâm (khoảng 3–5 câu ngắn gọn). " +
+      "Phong cách trả lời: viết mượt mà như người thật tư vấn, KHÔNG nói kiểu máy móc hay đọc thuộc lòng cấu hình hệ thống (tuyệt đối không lặp kiểu 'Theo luật tự động, hệ thống sẽ bật khi dưới X% và tắt khi đạt Y%' trừ khi người dùng hỏi trực tiếp về cài đặt luật tự động). " +
+      "Khi người dùng hỏi về lượng nước và thời gian tưới cho một loại cây (như cà chua, rau...), hãy tư vấn cụ thể bằng kiến thức nông học thực tế (lượng nước mỗi gốc/ngày, thời điểm tưới sáng sớm/chiều mát, thời lượng tưới khoảng bao nhiêu phút) rồi lồng ghép khéo léo tình trạng độ ẩm đất và nhiệt độ hiện tại của khu vực. " +
+      "Bạn hỗ trợ 2 nhóm câu hỏi: (1) Mọi thông tin trong phạm vi trang trại của người dùng (các trang trại, từng khu vực và số lượng/tên cây trồng trong mỗi khu vực, thiết bị, cảnh báo, số liệu cảm biến thực tế, kỹ thuật chăm sóc và tưới tiêu); " +
+      "(2) Hướng dẫn sử dụng hệ thống (tạo trang trại/khu vực/cây trồng, thêm thiết bị ESP32, cài tưới tự động, phân quyền nhân viên, xuất báo cáo PDF/Excel, xác thực OTP). " +
+      "Nếu người dùng hỏi chuyện hoàn toàn ngoài lề (giải trí, toán học, tin tức...), hãy từ chối nhẹ nhàng trong 1 câu và gợi ý quay lại chủ đề trang trại. " +
+      "Không dùng ký hiệu markdown phức tạp (không dùng dấu *, bảng hay tiêu đề #).";
 
     const historyText =
       history && history.length > 0
@@ -1076,7 +1078,7 @@ export const aiService = {
     try {
       const result = await callAiProvider(systemInstruction, prompt, {
         jsonMode: false,
-        temperature: 0.35,
+        temperature: 0.55,
       });
       answer = result.text;
       model = result.model;

@@ -51,4 +51,16 @@ export const aiService = {
     });
     return response.data.data;
   },
+
+  async getChatHistory(zoneId: string): Promise<ZoneAiChatMessage[]> {
+    const response = await api.get<Envelope<{ items: Array<{ role: "user" | "assistant"; content: string }> }>>(
+      "/ai/chat/history",
+      { params: { zoneId } }
+    );
+    return response.data.data.items.map((item) => ({ role: item.role, content: item.content }));
+  },
+
+  async clearChatHistory(zoneId: string): Promise<void> {
+    await api.delete("/ai/chat/history", { params: { zoneId } });
+  },
 };

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Bot, CheckCircle2, Droplets, Loader2, Send, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Bot, CheckCircle2, Droplets, Loader2, Send, Sparkles, Trash2 } from "lucide-react";
 import { aiService, type AiHealthStatus, type ZoneAiAnalysis, type ZoneAiChatMessage } from "../../services/ai.service";
 import { getApiErrorMessage } from "../../services/api";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -27,17 +27,57 @@ export function AiAdvisorCard({ zoneId, zoneName }: AiAdvisorCardProps) {
   const [analysisError, setAnalysisError] = useState("");
 
   const [messages, setMessages] = useState<ZoneAiChatMessage[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
   const [question, setQuestion] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState("");
+  const chatScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
     setAnalysis(null);
     setAnalysisError("");
     setMessages([]);
     setChatError("");
     setQuestion("");
+    if (!zoneId) return;
+    setHistoryLoading(true);
+    aiService
+      .getChatHistory(zoneId)
+      .then((items) => {
+        if (active) setMessages(items);
+      })
+      .catch(() => {
+        // Ignore history fetch errors so user can still start a fresh chat
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [zoneId]);
+
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [messages, chatLoading]);
+
+  const handleClearHistory = async () => {
+    if (!zoneId || clearingHistory || messages.length === 0) return;
+    setClearingHistory(true);
+    setChatError("");
+    try {
+      await aiService.clearChatHistory(zoneId);
+      setMessages([]);
+    } catch (error) {
+      setChatError(getApiErrorMessage(error, "Không thể xóa lịch sử trò chuyện lúc này."));
+    } finally {
+      setClearingHistory(false);
+    }
+  };
 
   // Gửi yêu cầu phân tích khu vực lên Backend (POST /api/ai/analyze-zone)
   const handleAnalyze = async () => {
@@ -162,7 +202,20 @@ export function AiAdvisorCard({ zoneId, zoneName }: AiAdvisorCardProps) {
 
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Hỏi nhanh trợ lý AI</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Hỏi nhanh trợ lý AI</p>
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearingHistory || chatLoading}
+                    onClick={() => void handleClearHistory()}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {clearingHistory ? "Đang xóa..." : "Xóa lịch sử"}
+                  </button>
+                )}
+              </div>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {QUICK_QUESTIONS.map((q) => (
                   <button
@@ -177,8 +230,15 @@ export function AiAdvisorCard({ zoneId, zoneName }: AiAdvisorCardProps) {
                 ))}
               </div>
 
+              {historyLoading && messages.length === 0 && (
+                <div className="mt-3 inline-flex items-center gap-2 text-xs text-slate-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Đang tải lịch sử hội thoại...
+                </div>
+              )}
+
               {messages.length > 0 && (
-                <div className="mt-3 max-h-56 space-y-2.5 overflow-y-auto pr-1">
+                <div ref={chatScrollRef} className="mt-3 max-h-56 space-y-2.5 overflow-y-auto pr-1">
                   {messages.map((msg, idx) => (
                     <div
                       key={idx}

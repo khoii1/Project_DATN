@@ -517,4 +517,14 @@ export const smartAgriApi = {
       { body: { zoneId, question, history: history.slice(-6) } }
     );
   },
+  getAiChatHistory(zoneId: string) {
+    return apiClient.request<{
+      items: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: string }>;
+    }>('GET', '/ai/chat/history', { query: { zoneId } });
+  },
+  clearAiChatHistory(zoneId: string) {
+    return apiClient.request<{ deleted: number }>('DELETE', '/ai/chat/history', {
+      query: { zoneId },
+    });
+  },
 };

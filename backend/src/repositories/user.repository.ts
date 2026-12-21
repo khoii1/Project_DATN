@@ -76,6 +76,7 @@ export const userRepository = {
   async remove(id: string) {
     return prisma.$transaction(async (tx) => {
       await tx.farmStaffAssignment.deleteMany({ where: { staffId: id } });
+      await tx.aiChatMessage.deleteMany({ where: { userId: id } });
       await tx.alertRule.updateMany({ where: { createdById: id }, data: { createdById: null } });
       await tx.automationRule.updateMany({ where: { createdById: id }, data: { createdById: null } });
       await tx.deviceCommand.updateMany({ where: { requestedById: id }, data: { requestedById: null } });

@@ -18,5 +18,10 @@ export const chatZoneSchema = z.object({
     .optional(),
 });
 
+export const chatHistoryQuerySchema = z.object({
+  zoneId: z.string().trim().min(1, "Vui lòng chọn khu vực"),
+});
+
 export type AnalyzeZoneInput = z.infer<typeof analyzeZoneSchema>;
 export type ChatZoneInput = z.infer<typeof chatZoneSchema>;
+export type ChatHistoryQuery = z.infer<typeof chatHistoryQuerySchema>;

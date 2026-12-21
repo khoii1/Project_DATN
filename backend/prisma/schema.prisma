@@ -26,6 +26,7 @@ model User {
   resolvedAlerts         Alert[]               @relation("AlertResolvedBy")
   requestedCommands      DeviceCommand[]       @relation("DeviceCommandRequester")
   createdAutomationRules AutomationRule[]      @relation("AutomationRuleCreator")
+  aiChatMessages         AiChatMessage[]
 
   @@index([role])
   @@index([status])
@@ -79,8 +80,9 @@ model Zone {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
   farm         Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  crops        Crop[]
-  devices      Device[]
+  crops          Crop[]
+  devices        Device[]
+  aiChatMessages AiChatMessage[]
 
   @@unique([farmId, name])
   @@index([farmId])
@@ -333,4 +335,20 @@ model ActivityLog {
   @@index([createdAt])
   @@index([action])
   @@map("activity_logs")
+}
+
+model AiChatMessage {
+  id        String   @id @default(cuid()) @db.NVarChar(100)
+  userId    String   @map("user_id") @db.NVarChar(100)
+  zoneId    String   @map("zone_id") @db.NVarChar(100)
+  role      String   @db.NVarChar(32)
+  content   String   @db.NVarChar(4000)
+  model     String?  @db.NVarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  zone      Zone     @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@index([userId, zoneId, createdAt])
+  @@index([zoneId])
+  @@map("ai_chat_messages")
 }

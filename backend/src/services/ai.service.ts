@@ -1071,28 +1071,84 @@ export const aiService = {
 
     const prompt = `Dữ liệu thực tế của khu vực:\n${context.promptText}${historyText}\n\nCâu hỏi của người dùng: ${question}`;
 
+    let answer: string;
+    let model: string;
+    let debugReason: string | undefined;
+
     try {
-      const { text, model } = await callAiProvider(systemInstruction, prompt, {
+      const result = await callAiProvider(systemInstruction, prompt, {
         jsonMode: false,
         temperature: 0.35,
       });
-
-      return {
-        answer: text,
-        generatedAt: new Date().toISOString(),
-        model,
-      };
+      answer = result.text;
+      model = result.model;
     } catch (err) {
       if (err instanceof AppError && err.statusCode === 502 && /không hợp lệ/i.test(err.message)) {
         throw err;
       }
       console.warn("[AI] External LLM unavailable for chat, using instant agronomist engine:", err instanceof Error ? err.message : err);
-      return {
-        answer: buildFallbackChatAnswer(context, question),
-        generatedAt: new Date().toISOString(),
-        model: "smart-agronomist-engine",
-        debugReason: err instanceof Error ? err.message : String(err),
-      } as ZoneAiChatResponse;
+      answer = buildFallbackChatAnswer(context, question);
+      model = "smart-agronomist-engine";
+      debugReason = err instanceof Error ? err.message : String(err);
     }
+
+    const userAt = new Date();
+    const assistantAt = new Date(userAt.getTime() + 1);
+    try {
+      await prisma.aiChatMessage.createMany({
+        data: [
+          {
+            userId: actor.id,
+            zoneId,
+            role: "user",
+            content: question.trim().slice(0, 4000),
+            createdAt: userAt,
+          },
+          {
+            userId: actor.id,
+            zoneId,
+            role: "assistant",
+            content: answer.slice(0, 4000),
+            model,
+            createdAt: assistantAt,
+          },
+        ],
+      });
+    } catch (persistErr) {
+      console.warn("[AI] Could not persist chat history:", persistErr instanceof Error ? persistErr.message : persistErr);
+    }
+
+    return {
+      answer,
+      generatedAt: assistantAt.toISOString(),
+      model,
+      ...(debugReason ? { debugReason } : {}),
+    } as ZoneAiChatResponse;
+  },
+
+  // Lấy lịch sử chat AI đã lưu trong SQL Server theo tài khoản và khu vực
+  async getChatHistory(zoneId: string, actor: ResourceActor): Promise<Array<{ id: string; role: "user" | "assistant"; content: string; createdAt: string }>> {
+    await farmAccessService.assertZoneReadable(zoneId, actor);
+    const rows = await prisma.aiChatMessage.findMany({
+      where: { userId: actor.id, zoneId },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      select: { id: true, role: true, content: true, createdAt: true },
+    });
+    return rows.reverse().map((row) => ({
+      id: row.id,
+      role: row.role === "user" ? "user" : "assistant",
+      content: row.content,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  },
+
+  // Xóa lịch sử chat AI của tài khoản hiện tại tại khu vực
+  async clearChatHistory(zoneId: string, actor: ResourceActor): Promise<number> {
+    await farmAccessService.assertZoneReadable(zoneId, actor);
+    const result = await prisma.aiChatMessage.deleteMany({
+      where: { userId: actor.id, zoneId },
+    });
+    return result.count;
   },
 };

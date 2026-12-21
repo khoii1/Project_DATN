@@ -23,3 +23,25 @@ export async function chatZone(req: Request, res: Response, next: NextFunction) 
     next(error);
   }
 }
+
+// Lấy lịch sử hội thoại AI theo tài khoản và khu vực
+export async function getChatHistory(req: Request, res: Response, next: NextFunction) {
+  try {
+    const zoneId = String(req.query.zoneId ?? "").trim();
+    const items = await aiService.getChatHistory(zoneId, req.user!);
+    res.json({ success: true, message: "Tải lịch sử trò chuyện AI thành công", data: { items } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+// Xóa toàn bộ lịch sử hội thoại AI của tài khoản hiện tại tại khu vực
+export async function clearChatHistory(req: Request, res: Response, next: NextFunction) {
+  try {
+    const zoneId = String(req.query.zoneId ?? "").trim();
+    const deleted = await aiService.clearChatHistory(zoneId, req.user!);
+    res.json({ success: true, message: "Đã xóa lịch sử trò chuyện AI", data: { deleted } });
+  } catch (error) {
+    next(error);
+  }
+}

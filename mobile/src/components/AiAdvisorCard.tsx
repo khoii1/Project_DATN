@@ -35,11 +35,24 @@ export function AiAdvisorCard({ zoneId, zoneName }: Props) {
   const [chatError, setChatError] = useState('');
 
   useEffect(() => {
+    let active = true;
     setAnalysis(null);
     setAnalysisError('');
     setMessages([]);
     setChatError('');
     setQuestion('');
+    if (!zoneId) return;
+    smartAgriApi
+      .getAiChatHistory(zoneId)
+      .then((res) => {
+        if (active) {
+          setMessages(res.items.map((item) => ({ role: item.role, content: item.content })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [zoneId]);
 
   if (!zoneId) return null;

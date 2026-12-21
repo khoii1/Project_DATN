@@ -58,7 +58,16 @@ export function DashboardPage() {
   const [pumpLoading, setPumpLoading] = useState(false);
   const [pumpError, setPumpError] = useState("");
   const [pumpFeedback, setPumpFeedback] = useState("");
+  const [pumpFeedbackTone, setPumpFeedbackTone] = useState<"pending" | "success" | "error">("success");
+  const [watchedCommandId, setWatchedCommandId] = useState<string | null>(null);
+  const feedbackTimer = useRef<number | null>(null);
   const [automationRules, setAutomationRules] = useState<AutomationRule[]>([]);
+
+  const scheduleFeedbackClear = useCallback(() => {
+    if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => { setPumpFeedback(""); feedbackTimer.current = null; }, 5000);
+  }, []);
+  useEffect(() => () => { if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current); }, []);
   const [overview, setOverview] = useState<ReportOverview | null>(null);
   const [recentActivity, setRecentActivity] = useState<ActivityLog[]>([]);
 
@@ -105,21 +114,58 @@ export function DashboardPage() {
   ]); return { values, generation }; }, [monitoredZoneId]);
   const { loading: sensorLoading, error: monitoringError } = usePolling(fetchMonitoring, {
     enabled: !!monitoredZoneId,
-    onReset: () => { setLatest([]); setZoneAlerts([]); setPumps([]); setAutomationRules([]); },
+    onReset: () => { setLatest([]); setZoneAlerts([]); setPumps([]); setAutomationRules([]); setWatchedCommandId(null); setPumpFeedback(""); },
     onSuccess: ({ values: [data, alerts, actuators, automation], generation }) => {
-      setLatest(data.sensors); setZoneAlerts(alerts.items); if (generation === commandGeneration.current) setPumps(actuators.items); setAutomationRules(automation.items);
+      setLatest(data.sensors); setZoneAlerts(alerts.items);
+      if (generation === commandGeneration.current) {
+        setPumps(actuators.items);
+        if (watchedCommandId) {
+          const watched = actuators.items.find((item) => item.latestCommand?.id === watchedCommandId)?.latestCommand;
+          if (watched && watched.status !== "PENDING") {
+            const msg = manualCommandFeedback(watched);
+            setPumpFeedback(msg);
+            setPumpFeedbackTone(watched.status === "SUCCESS" ? "success" : "error");
+            setWatchedCommandId(null);
+            scheduleFeedbackClear();
+          }
+        }
+      }
+      setAutomationRules(automation.items);
     },
   });
   const severityBySensor = (monitoredZoneId ? zoneAlerts : []).reduce<Record<string, AlertSeverity>>((result, alert) => { const current = result[alert.sensorId]; if (!current || alertRank[alert.severitySnapshot] > alertRank[current]) result[alert.sensorId] = alert.severitySnapshot; return result; }, {});
   const issuePumpCommand = async () => {
     if (!pumpConfirm) return;
     commandGeneration.current++; setPumpLoading(true); setPumpError("");
+    if (feedbackTimer.current) { window.clearTimeout(feedbackTimer.current); feedbackTimer.current = null; }
     try {
       const result = await actuatorService.command(pumpConfirm.actuator.id, pumpConfirm.command);
       if (result.command.status === "FAILED") { setPumpError(formatFailureReason(result.command.failureReason) || "Thiết bị không thể thực hiện lệnh"); return; }
       setPumps((items) => items.map((item) => item.id === result.actuator.id ? { ...item, ...result.actuator, latestCommand: result.command } : item));
       const feedbackMsg = manualCommandFeedback(result.command);
       setPumpFeedback(feedbackMsg);
+      if (result.command.status === "PENDING") {
+        setPumpFeedbackTone("pending");
+        setWatchedCommandId(result.command.id);
+        if (monitoredZoneId) {
+          window.setTimeout(() => {
+            void actuatorService.list({ zoneId: monitoredZoneId, type: "PUMP", limit: 20 }).then((res) => {
+              setPumps(res.items);
+              const settled = res.items.find((item) => item.latestCommand?.id === result.command.id)?.latestCommand;
+              if (settled && settled.status !== "PENDING") {
+                setPumpFeedback(manualCommandFeedback(settled));
+                setPumpFeedbackTone(settled.status === "SUCCESS" ? "success" : "error");
+                setWatchedCommandId(null);
+                scheduleFeedbackClear();
+              }
+            }).catch(() => {});
+          }, 1200);
+        }
+      } else {
+        setPumpFeedbackTone("success");
+        setWatchedCommandId(null);
+        scheduleFeedbackClear();
+      }
       notifySuccess(feedbackMsg);
       setPumpConfirm(null);
       if (monitoredZoneId) void automationService.list({ zoneId: monitoredZoneId, limit: 100 }).then(data => setAutomationRules(data.items)).catch(() => {});
@@ -166,7 +212,7 @@ export function DashboardPage() {
 
         <section className="surface-card overflow-hidden p-5 sm:p-6">
           <div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-600">Hệ thống tưới</p><h2 className="mt-1 text-lg font-bold text-slate-900">Máy bơm trong khu vực</h2></div><Droplets className="h-5 w-5 text-brand-600" /></div>
-          {pumpFeedback && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">{pumpFeedback}</p>}
+          {pumpFeedback && <p role="status" className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${pumpFeedbackTone === "pending" ? "border-amber-200 bg-amber-50 text-amber-800" : pumpFeedbackTone === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{pumpFeedback}</p>}
           {!monitoredZoneId || sensorLoading || pumps.length === 0 ? <p className="py-12 text-center text-sm text-slate-400">Khu vực này chưa lắp đặt máy bơm nào.</p> : <div className="mt-5 space-y-4">{(monitoredZoneId ? pumps : []).map((pump) => {
             const { available, state, canOn, canOff } = pumpPresentation(pump);
             const automation = automationRules.find(rule => rule.actuatorId === pump.id && rule.enabled) ?? automationRules.find(rule => rule.actuatorId === pump.id);
